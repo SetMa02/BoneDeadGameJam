@@ -10,7 +10,9 @@ namespace Bonedead
         SharedBody boundBody;
         int seq;
         bool sentTurnHeld;
+        StepDirection sentStepHeld;
         StepDirection? autoStep;
+        StepDirection autoHold;
         long lastAutoSecond;
 
         /// Escape releases the cursor for the UI; while released all input is neutral.
@@ -24,6 +26,10 @@ namespace Bonedead
             int i = System.Array.IndexOf(args, "-autoStep");
             if (i >= 0 && i + 1 < args.Length)
                 autoStep = args[i + 1].ToUpperInvariant() == "S" ? StepDirection.Backward : StepDirection.Forward;
+            // Test aid: "-autoHold W" or "-autoHold S" keeps that key held (simple walk), no focus needed.
+            i = System.Array.IndexOf(args, "-autoHold");
+            if (i >= 0 && i + 1 < args.Length)
+                autoHold = args[i + 1].ToUpperInvariant() == "S" ? StepDirection.Backward : StepDirection.Forward;
         }
 
         void Update()
@@ -35,6 +41,7 @@ namespace Bonedead
                 boundBody = body;
                 seq = 0;
                 sentTurnHeld = false;
+                sentStepHeld = StepDirection.None;
                 CursorReleased = false;
             }
 
@@ -44,6 +51,11 @@ namespace Bonedead
                 CursorReleased = !CursorReleased;
             ApplyCursor(inSession && !CursorReleased);
 
+            if (inSession && autoHold != StepDirection.None)
+            {
+                SendStepHeld(autoHold);
+                return;
+            }
             if (inSession && autoStep.HasValue)
             {
                 long second = (long)System.Math.Floor(body.ServerNow);
@@ -55,10 +67,14 @@ namespace Bonedead
             if (!canControl)
             {
                 SendTurnHeld(false);
+                SendStepHeld(StepDirection.None);
                 return;
             }
 
             ReadSteps(keyboard, body);
+            // Simple walk uses the held key (W or S alone; both or none = nothing held).
+            bool w = keyboard.wKey.isPressed, s = keyboard.sKey.isPressed;
+            SendStepHeld(w == s ? StepDirection.None : w ? StepDirection.Forward : StepDirection.Backward);
 
             // P1 (Left half) owns A = turn left, P2 (Right half) owns D = turn right. The other key does nothing.
             var turnKey = SessionController.Instance.LocalSide == Side.Left ? keyboard.aKey : keyboard.dKey;
@@ -80,9 +96,18 @@ namespace Bonedead
             if (boundBody != null && boundBody.IsSpawned) boundBody.SubmitTurnHeld(held, ++seq);
         }
 
+        void SendStepHeld(StepDirection held)
+        {
+            if (held == sentStepHeld) return;
+            sentStepHeld = held;
+            if (boundBody != null && boundBody.IsSpawned) boundBody.SubmitStepHeld(held, ++seq);
+        }
+
         void OnApplicationFocus(bool hasFocus)
         {
-            if (!hasFocus) SendTurnHeld(false);
+            if (hasFocus) return;
+            SendTurnHeld(false);
+            SendStepHeld(StepDirection.None);
         }
 
         static void ApplyCursor(bool locked)
