@@ -38,8 +38,6 @@ namespace Bonedead
         {
             Instance = this;
             Application.runInBackground = true; // the unfocused instance must keep the network alive
-            if (!networkManager.NetworkConfig.Prefabs.Contains(bodyPrefab.gameObject))
-                networkManager.AddNetworkPrefab(bodyPrefab.gameObject);
 
             networkManager.ConnectionApprovalCallback = ApproveConnection;
             networkManager.OnClientConnectedCallback += OnClientConnected;
