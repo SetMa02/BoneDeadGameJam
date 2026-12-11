@@ -1,0 +1,11 @@
+{
+    "name": "Bonedead.Runtime",
+    "rootNamespace": "Bonedead",
+    "references": [
+        "Unity.Netcode.Runtime",
+        "Unity.Networking.Transport",
+        "Unity.InputSystem",
+        "Unity.Collections"
+    ],
+    "autoReferenced": true
+}

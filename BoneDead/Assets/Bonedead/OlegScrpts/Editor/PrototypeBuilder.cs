@@ -1,0 +1,259 @@
+using System.IO;
+using Unity.Netcode;
+using Unity.Netcode.Components;
+using Unity.Netcode.Transports.UTP;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace Bonedead.EditorTools
+{
+    /// Generates the prototype assets and test scene, and builds the Windows player.
+    /// Menu: Bonedead/Rebuild Prototype Scene, Bonedead/Build Windows x64. Also callable with -executeMethod.
+    public static class PrototypeBuilder
+    {
+        const string Root = "Assets/Bonedead";
+        const string ScenePath = "Assets/Scenes/Prototype.unity";
+        const string BuildPath = "Builds/Windows/Bonedead.exe";
+
+        [MenuItem("Bonedead/Rebuild Prototype Scene")]
+        public static void BuildAll()
+        {
+            Directory.CreateDirectory($"{Root}/Generated");
+            var config = LoadOrCreate<MovementConfig>($"{Root}/MovementConfig.asset");
+            var mats = new Materials();
+            var bodyPrefab = CreateBodyPrefab(config);
+            CreateScene(bodyPrefab, mats);
+            ConfigurePlayer();
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[Bonedead] Prototype rebuilt. Body prefab hash {bodyPrefab.GetComponent<NetworkObject>().PrefabIdHash}");
+        }
+
+        [MenuItem("Bonedead/Build Windows x64")]
+        public static void BuildWindows()
+        {
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { ScenePath },
+                locationPathName = BuildPath,
+                target = BuildTarget.StandaloneWindows64,
+                options = BuildOptions.None,
+            });
+            Debug.Log($"[Bonedead] Build {report.summary.result}: {Path.GetFullPath(BuildPath)}, errors {report.summary.totalErrors}");
+            if (Application.isBatchMode && report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
+                EditorApplication.Exit(1);
+        }
+
+        static SharedBody CreateBodyPrefab(MovementConfig config)
+        {
+            var go = new GameObject("SharedBody");
+            var cc = go.AddComponent<CharacterController>();
+            cc.height = 1.8f;
+            cc.radius = 0.35f;
+            cc.center = new Vector3(0f, 0.9f, 0f);
+            cc.skinWidth = 0.05f;
+            cc.minMoveDistance = 0f;
+
+            go.AddComponent<NetworkObject>();
+            var nt = go.AddComponent<NetworkTransform>();
+            nt.AuthorityMode = NetworkTransform.AuthorityModes.Server;
+            nt.SyncRotAngleX = false;
+            nt.SyncRotAngleZ = false;
+            nt.SyncScaleX = nt.SyncScaleY = nt.SyncScaleZ = false;
+            nt.Interpolate = true;
+
+            var head = new GameObject("Head").transform;
+            head.SetParent(go.transform, false);
+            head.localPosition = new Vector3(0f, config.CameraHeight, 0f);
+
+            var body = go.AddComponent<SharedBody>();
+            var so = new SerializedObject(body);
+            so.FindProperty("config").objectReferenceValue = config;
+            so.FindProperty("head").objectReferenceValue = head;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{Root}/SharedBody.prefab");
+            Object.DestroyImmediate(go);
+            return prefab.GetComponent<SharedBody>();
+        }
+
+        static void CreateScene(SharedBody bodyPrefab, Materials mats)
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            BuildLevel(mats);
+            var spawn = new GameObject("SpawnPoint").transform;
+            spawn.SetPositionAndRotation(new Vector3(0f, 0.05f, -2f), Quaternion.identity);
+
+            // Networking + session + input + HUD
+            var net = new GameObject("Network");
+            var nm = net.AddComponent<NetworkManager>();
+            var utp = net.AddComponent<UnityTransport>();
+            utp.MaxConnectAttempts = 10;      // ~10 s before "Could not connect" for a wrong IP
+            utp.DisconnectTimeoutMS = 10000;  // a crashed/frozen partner is dropped after ~10 s (default 30 s)
+            nm.NetworkConfig.NetworkTransport = utp;
+            nm.NetworkConfig.TickRate = 30;
+            nm.NetworkConfig.ConnectionApproval = true;
+            nm.NetworkConfig.EnableSceneManagement = false; // single fixed scene; the body is the only spawned object
+            nm.NetworkConfig.PlayerPrefab = null;
+
+            var session = net.AddComponent<SessionController>();
+            var input = net.AddComponent<LocalInputReader>();
+            var hud = net.AddComponent<PrototypeHUD>();
+            SetRefs(session, ("networkManager", nm), ("bodyPrefab", bodyPrefab), ("spawnPoint", spawn));
+            SetRefs(hud, ("session", session), ("input", input));
+
+            // The one camera + audio listener, with placeholder hands.
+            var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
+            camGo.transform.SetPositionAndRotation(new Vector3(0f, 8f, -12f), Quaternion.Euler(30f, 20f, 0f));
+            var cam = camGo.AddComponent<Camera>();
+            cam.fieldOfView = 75f;
+            cam.nearClipPlane = 0.05f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.05f, 0.05f, 0.08f);
+            camGo.AddComponent<AudioListener>();
+
+            var hands = new GameObject("Hands");
+            hands.transform.SetParent(camGo.transform, false);
+            Box("LeftHand", hands.transform, new Vector3(-0.32f, -0.3f, 0.6f), new Vector3(0.14f, 0.24f, 0.05f), mats.LeftHand, false, -12f);
+            Box("RightHand", hands.transform, new Vector3(0.32f, -0.3f, 0.6f), new Vector3(0.14f, 0.24f, 0.05f), mats.RightHand, false, 12f);
+            hands.SetActive(false);
+
+            var rig = camGo.AddComponent<SharedCameraRig>();
+            SetRefs(rig, ("hands", hands));
+
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        }
+
+        static void BuildLevel(Materials m)
+        {
+            var level = new GameObject("TestLevel").transform;
+            Box("Floor", level, new Vector3(10f, -0.5f, 10f), new Vector3(60f, 1f, 60f), m.Floor, true);
+
+            // Start room x[-4,4] z[-4,4] with an exit north
+            WallX(level, m, -4f, 4f, -4f); WallZ(level, m, -4f, 4f, -4f); WallZ(level, m, -4f, 4f, 4f);
+            WallX(level, m, -4f, -1.5f, 4f); WallX(level, m, 1.5f, 4f, 4f);
+            // Straight corridor north, then a 90 degree turn east
+            WallZ(level, m, 4f, 23f, -1.5f); WallZ(level, m, 4f, 20f, 1.5f);
+            WallX(level, m, -1.5f, 16f, 23f); WallX(level, m, 1.5f, 16f, 20f);
+            // End room x[16,24] z[17,26]
+            WallZ(level, m, 17f, 20f, 16f); WallZ(level, m, 23f, 26f, 16f);
+            WallX(level, m, 16f, 24f, 17f); WallX(level, m, 16f, 24f, 26f); WallZ(level, m, 17f, 26f, 24f);
+
+            foreach (var p in new[] { new Vector2(-2.5f, -1.5f), new Vector2(2.5f, -1.5f), new Vector2(-2.5f, 2f), new Vector2(2.5f, 2f),
+                                      new Vector2(19f, 19.5f), new Vector2(21f, 23.5f), new Vector2(22f, 20f) })
+                Box("Pillar", level, new Vector3(p.x, 1.5f, p.y), new Vector3(0.6f, 3f, 0.6f), m.Pillar, true);
+
+            // Orientation marks (no colliders)
+            for (float z = 8f; z <= 16f; z += 4f)
+                Box("Mark", level, new Vector3(0f, 0.01f, z), new Vector3(2.4f, 0.02f, 0.15f), m.Mark, false);
+            Box("TurnMark", level, new Vector3(4f, 0.01f, 21.5f), new Vector3(4f, 0.02f, 0.3f), m.Turn, false);
+            Box("Goal", level, new Vector3(21f, 0.01f, 21.5f), new Vector3(1.5f, 0.02f, 1.5f), m.Goal, false);
+        }
+
+        static void WallX(Transform parent, Materials m, float x1, float x2, float z) =>
+            Box("Wall", parent, new Vector3((x1 + x2) / 2f, 1.5f, z), new Vector3(x2 - x1 + 0.3f, 3f, 0.3f), m.Wall, true);
+
+        static void WallZ(Transform parent, Materials m, float z1, float z2, float x) =>
+            Box("Wall", parent, new Vector3(x, 1.5f, (z1 + z2) / 2f), new Vector3(0.3f, 3f, z2 - z1 + 0.3f), m.Wall, true);
+
+        static void Box(string name, Transform parent, Vector3 pos, Vector3 size, Material mat, bool collider, float rollZ = 0f)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            go.transform.localRotation = Quaternion.Euler(0f, 0f, rollZ);
+            go.transform.localScale = size;
+            go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            if (!collider) Object.DestroyImmediate(go.GetComponent<Collider>());
+        }
+
+        static void SetRefs(Object target, params (string name, Object value)[] refs)
+        {
+            var so = new SerializedObject(target);
+            foreach (var (name, value) in refs) so.FindProperty(name).objectReferenceValue = value;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static void ConfigurePlayer()
+        {
+            PlayerSettings.runInBackground = true;
+            PlayerSettings.visibleInBackground = true;
+            PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+            PlayerSettings.defaultScreenWidth = 1280;
+            PlayerSettings.defaultScreenHeight = 720;
+            PlayerSettings.resizableWindow = true;
+            PlayerSettings.forceSingleInstance = false;
+        }
+
+        static T LoadOrCreate<T>(string path) where T : ScriptableObject
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<T>(path);
+            if (asset != null) return asset;
+            asset = ScriptableObject.CreateInstance<T>();
+            AssetDatabase.CreateAsset(asset, path);
+            return asset;
+        }
+
+        /// Unlit materials: the project uses the URP 2D Renderer, which does not light 3D Lit meshes.
+        class Materials
+        {
+            public readonly Material Floor, Wall, Pillar, Mark, Turn, Goal, LeftHand, RightHand;
+
+            public Materials()
+            {
+                var checker = CheckerTexture();
+                Floor = Mat("Floor", new Color(0.45f, 0.42f, 0.38f), checker, new Vector2(30f, 30f));
+                Wall = Mat("Wall", new Color(0.35f, 0.38f, 0.45f), checker, new Vector2(4f, 2f));
+                Pillar = Mat("Pillar", new Color(0.55f, 0.3f, 0.25f));
+                Mark = Mat("Mark", new Color(0.9f, 0.9f, 0.9f));
+                Turn = Mat("Turn", new Color(0.95f, 0.8f, 0.2f));
+                Goal = Mat("Goal", new Color(0.2f, 0.85f, 0.35f));
+                LeftHand = Mat("LeftHand", new Color(0.85f, 0.8f, 0.65f));
+                RightHand = Mat("RightHand", new Color(0.7f, 0.75f, 0.85f));
+            }
+
+            static Material Mat(string name, Color color, Texture2D tex = null, Vector2 tiling = default)
+            {
+                string path = $"{Root}/Generated/{name}.mat";
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (mat == null)
+                {
+                    mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                    AssetDatabase.CreateAsset(mat, path);
+                }
+                mat.SetColor("_BaseColor", color);
+                if (tex != null)
+                {
+                    mat.mainTexture = tex;
+                    mat.mainTextureScale = tiling;
+                }
+                EditorUtility.SetDirty(mat);
+                return mat;
+            }
+
+            static Texture2D CheckerTexture()
+            {
+                string path = $"{Root}/Generated/Checker.png";
+                if (!File.Exists(path))
+                {
+                    var tex = new Texture2D(64, 64);
+                    for (int y = 0; y < 64; y++)
+                        for (int x = 0; x < 64; x++)
+                            tex.SetPixel(x, y, ((x / 32) + (y / 32)) % 2 == 0 ? Color.white : new Color(0.75f, 0.75f, 0.75f));
+                    File.WriteAllBytes(path, tex.EncodeToPNG());
+                    Object.DestroyImmediate(tex);
+                    AssetDatabase.ImportAsset(path);
+                    var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+                    importer.textureType = TextureImporterType.Default; // 2D template defaults to Sprite
+                    importer.filterMode = FilterMode.Point;
+                    importer.wrapMode = TextureWrapMode.Repeat;
+                    importer.SaveAndReimport();
+                }
+                return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            }
+        }
+    }
+}
