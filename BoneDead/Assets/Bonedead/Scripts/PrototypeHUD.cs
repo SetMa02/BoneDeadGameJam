@@ -1,0 +1,101 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Bonedead
+{
+    /// Temporary IMGUI menu and HUD (English). Reads only published server state.
+    public class PrototypeHUD : MonoBehaviour
+    {
+        [SerializeField] SessionController session;
+        [SerializeField] LocalInputReader input;
+
+        bool showDebug;
+        GUIStyle big;
+
+        void Update()
+        {
+            if (Keyboard.current != null && Keyboard.current.f1Key.wasPressedThisFrame) showDebug = !showDebug;
+        }
+
+        void OnGUI()
+        {
+            big ??= new GUIStyle(GUI.skin.label) { fontSize = 32, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+
+            var body = SharedBody.Instance;
+            if (!session.IsRunning) DrawMenu();
+            else if (body == null || !body.IsSpawned) DrawConnecting();
+            else DrawSession(body);
+        }
+
+        void DrawMenu()
+        {
+            GUILayout.BeginArea(new Rect(20, 20, 380, 260), GUI.skin.box);
+            GUILayout.Label("BONEDEAD - LAN prototype");
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Host IP", GUILayout.Width(60));
+            session.Address = GUILayout.TextField(session.Address);
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("UDP port", GUILayout.Width(60));
+            session.Port = GUILayout.TextField(session.Port);
+            GUILayout.EndHorizontal();
+            GUILayout.Space(6);
+            if (GUILayout.Button("Host (Left Half, P1)")) session.StartHost();
+            if (GUILayout.Button("Join (Right Half, P2)")) session.StartClient();
+            GUILayout.Space(6);
+            if (!string.IsNullOrEmpty(session.Status)) GUILayout.Label(session.Status);
+            GUILayout.EndArea();
+        }
+
+        void DrawConnecting()
+        {
+            GUILayout.BeginArea(new Rect(20, 20, 380, 90), GUI.skin.box);
+            GUILayout.Label($"Connecting to {session.Address}:{session.Port} ...");
+            if (GUILayout.Button("Cancel")) session.Disconnect();
+            GUILayout.EndArea();
+        }
+
+        void DrawSession(SharedBody body)
+        {
+            var hud = body.Hud.Value;
+            double now = body.ServerNow;
+            bool left = session.LocalSide == Side.Left;
+
+            GUILayout.BeginArea(new Rect(20, 20, 360, 220), GUI.skin.box);
+            GUILayout.Label(left ? "You: LEFT HALF (P1)" : "You: RIGHT HALF (P2)");
+            GUILayout.Label(left ? "W/S: step   D: turn right" : "W/S: step   A: turn left");
+            GUILayout.Label(hud.SessionActive ? "Connected" : "Waiting for partner");
+            if (hud.SessionActive)
+            {
+                string next = hud.Expected == Side.None ? "Either" : hud.Expected == Side.Left ? "Left" : "Right";
+                bool mine = hud.Expected == Side.None || hud.Expected == session.LocalSide;
+                GUILayout.Label($"Next step: {next}{(mine ? "  <- you" : "")}");
+
+                float remaining = Mathf.Clamp01((float)(hud.ChainDeadline - now) / body.Config.CadenceWindow);
+                float multiplier = remaining > 0f ? hud.Multiplier : 1f;
+                GUILayout.Label($"Rhythm [{new string('|', Mathf.RoundToInt(remaining * 20)).PadRight(20, '.')}]  speed x{multiplier:0.00}");
+            }
+            GUILayout.Label(input.CursorReleased ? "Esc: resume control" : "Esc: release cursor");
+            if (input.CursorReleased && GUILayout.Button("Disconnect")) session.Disconnect();
+            GUILayout.EndArea();
+
+            if (hud.TurnConflict) GUI.Label(new Rect(0, Screen.height * 0.3f, Screen.width, 50), "TURN CONFLICT", big);
+            else if (hud.StallUntil > now) GUI.Label(new Rect(0, Screen.height * 0.3f, Screen.width, 50), "STALL", big);
+
+            if (showDebug) DrawDebug(body, hud);
+            else GUI.Label(new Rect(20, Screen.height - 30, 200, 24), "F1: debug");
+        }
+
+        void DrawDebug(SharedBody body, BodyHudState hud)
+        {
+            var p = body.transform.position;
+            GUILayout.BeginArea(new Rect(Screen.width - 340, 20, 320, 170), GUI.skin.box);
+            GUILayout.Label($"pos ({p.x:0.00}, {p.z:0.00})  yaw {body.transform.eulerAngles.y:0.0}");
+            GUILayout.Label($"expected {hud.Expected}  stepping {hud.Stepping}");
+            GUILayout.Label($"accepted {hud.AcceptedCount} (last seq {hud.LastAcceptedSeq})  rejected {hud.RejectCount}");
+            GUILayout.Label($"last reject: {hud.LastReject}");
+            GUILayout.Label($"server time {body.ServerNow:0.00}");
+            GUILayout.EndArea();
+        }
+    }
+}

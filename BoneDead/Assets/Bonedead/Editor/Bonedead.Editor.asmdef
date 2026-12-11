@@ -1,0 +1,12 @@
+{
+    "name": "Bonedead.Editor",
+    "rootNamespace": "Bonedead.EditorTools",
+    "references": [
+        "Bonedead.Runtime",
+        "Unity.Netcode.Runtime",
+        "Unity.Networking.Transport"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ]
+}
