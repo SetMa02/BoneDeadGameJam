@@ -1,0 +1,4 @@
+repository "BoneDead 2026-12-11_18-31-08/BoneDead@10170619474780@cloud"
+  path "/"
+    br "/main"
+    co "/main"
