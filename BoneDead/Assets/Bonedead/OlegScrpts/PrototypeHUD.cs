@@ -63,7 +63,7 @@ namespace Bonedead
 
             GUILayout.BeginArea(new Rect(20, 20, 360, 220), GUI.skin.box);
             GUILayout.Label(left ? "You: LEFT HALF (P1)" : "You: RIGHT HALF (P2)");
-            GUILayout.Label(left ? "W/S: step   D: turn right" : "W/S: step   A: turn left");
+            GUILayout.Label(left ? "W/S: step   A: turn left" : "W/S: step   D: turn right");
             GUILayout.Label(hud.SessionActive ? "Connected" : "Waiting for partner");
             if (hud.SessionActive)
             {

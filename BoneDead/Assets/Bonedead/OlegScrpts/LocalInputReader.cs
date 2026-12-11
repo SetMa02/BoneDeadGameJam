@@ -41,8 +41,8 @@ namespace Bonedead
 
             ReadSteps(keyboard, body);
 
-            // P1 (Left half) owns D = turn right, P2 (Right half) owns A = turn left. The other key does nothing.
-            var turnKey = SessionController.Instance.LocalSide == Side.Left ? keyboard.dKey : keyboard.aKey;
+            // P1 (Left half) owns A = turn left, P2 (Right half) owns D = turn right. The other key does nothing.
+            var turnKey = SessionController.Instance.LocalSide == Side.Left ? keyboard.aKey : keyboard.dKey;
             SendTurnHeld(turnKey.isPressed);
         }
 

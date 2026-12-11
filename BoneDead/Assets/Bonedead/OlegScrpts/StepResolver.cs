@@ -173,8 +173,8 @@ namespace Bonedead
                 return;
             }
 
-            // P1 (Left half) turns right, P2 (Right half) turns left.
-            float target = leftTurnHeld ? config.TurnSpeed : rightTurnHeld ? -config.TurnSpeed : 0f;
+            // Each half turns toward its own side: P1 (Left half) turns left, P2 (Right half) turns right.
+            float target = leftTurnHeld ? -config.TurnSpeed : rightTurnHeld ? config.TurnSpeed : 0f;
             float maxChange = config.TurnAccelerationTime > 0f
                 ? config.TurnSpeed / config.TurnAccelerationTime * deltaTime
                 : float.MaxValue;

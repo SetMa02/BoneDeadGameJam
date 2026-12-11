@@ -202,7 +202,7 @@ namespace Bonedead.Tests
         {
             r.SetTurnHeld(P1, true, ++seq, now);
             Advance(0.5);
-            Assert.AreEqual(config.TurnSpeed, r.AngularVelocity, 1e-3f);
+            Assert.AreEqual(-config.TurnSpeed, r.AngularVelocity, 1e-3f);
 
             Press(P2, W, finish: false);
             r.SetTurnHeld(P2, true, ++seq, now);
@@ -214,7 +214,7 @@ namespace Bonedead.Tests
 
             r.SetTurnHeld(P1, false, ++seq, now);
             Advance(0.5);
-            Assert.AreEqual(-config.TurnSpeed, r.AngularVelocity, 1e-3f);
+            Assert.AreEqual(config.TurnSpeed, r.AngularVelocity, 1e-3f);
             Assert.IsNull(r.Current, "walking does not resume by itself");
         }
 
