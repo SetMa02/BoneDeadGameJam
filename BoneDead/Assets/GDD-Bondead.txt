@@ -1,0 +1,127 @@
+Game Design Document: Bonedead
+High Concept: A 2-player local co-op (LAN / Radmin VPN) sharing the exact same First-Person Perspective (FPS) and alternating step-by-step locomotionfirst-person dungeon crawler set in a dark fantasy world, where two friends playing a co-op RPG are cursed by an arch-necromancer and trapped inside a single stitched-together chimera body, viewing the world through a shared first-person perspective and forcing them to coordinate split-body locomotion, dynamic hand-equipped roles, and tactical combat to defeat him and reclaim their separate bodies.
+1. Game Overview & Production Constraints
+Project Title: Bonedead
+Core Pillar: The Bond — a single shared physical body controlled by two players with strictly separated, asymmetric controls and perspectives.
+Genre: Co-op BuildFirst-Person Action Dungeon Crawler (48-Hour Game Jam Build).
+Team & Timeline: 48-Hour Game Jam | 4 developers (2 Programmers, 2 Artists). All 2.5D sprite/environment assets built from scratch.
+Duration & Scope: 48-hour jam vertical slice — one self-contained, balanced level featuring an opening slideshow intro, 3 sequential stages, environmental tripwire trapstraps, room checkpoints, and a single-phase boss encounter.
+Player Count & Connectivity: Strictly 2 players on 2 separate PCs connected over virtual LAN via Radmin VPN (direct IP / local subnet connection).
+Controls & Platform: PC (Windows), Keyboard + Mouse only on both machines. No pause menu (real-time continuous session).
+Visual Style & Camera:  for enemies, items, and first-person hands/weapons). Shared First-Person Perspective (FPS): Both players see the exact same unified first-person view from the chimera's headShared First-Person Perspective (Dual Synchronized FPS View). Both players see the exact same view from inside the chimera's helm (both left and right hands/weapons visible) within a 3D dark fantasy dungeon populated with frame-by-frame 2D/2.5D sprite animations for enemies, props, and visual effects.
+Language / Localization: English only (minimalist UI, diegetic/immersive guidance).
+Engine: Unity.
+2. Narrative & World
+Backstory & Opening Slideshow Intro
+Two friends sit down to play a co-op dark fantasy game together. As their characters step through the dungeon gates, they immediately confront an arch-necromancer boss, who casts a forbidden soul-fusion curse ("The Bond") that merges their avatars into a single flesh-and-bone chimera body. Following a fade-to-black accompanied by the Necromancer's menacing monologue speech, the next frame reveals the two friends now fused into one shared body viewed entirely in first-person as gameplay begins.
+Main Objective
+Fight through the Necromancer's dungeon-laboratory using a symbiosis of physical might and arcane magic, defeat the Necromancer in his sanctum, and break his binding curse to sever The Bond and restore each friend to their own separate body.
+Art Style & Atmosphere
+A stark contrast between cold stone dungeons and pulsing necrotic magic. Dimly lit halls are illuminated by flickering torches, glowing altars, and spell bursts. Enemies, projectile attacks, weapons, and hands are crafted with frame-by-frame sprite animations for tactile retro combat feel and diegetic environmental storytelling.
+3. Core Mechanic: The Bond — Shared FPS, Alternating Locomotion & Dynamic Roles
+Both players share a single unified health pool and view the world through the exact same synchronized First-Person Perspective (FPS), seeing both left and right first-person hands/equipment on screen simultaneously. Locomotion is strictly divided into cooperative alternating steps, cadence acceleration, and asymmetric turning, while weapon and magic capabilities dynamically adapt to equipped gearbody, shared health pool, and shared mana pool, viewing the dungeon through the exact same synchronized first-person perspective. Control is divided symmetrically across halves: Player 1 controls the Left Half (Left Arm & Left Leg), while Player 2 controls the Right Half (Right Arm & Right Leg).
+Split-Body Alternating Locomotion, Cadence & Split-Body Control Halves: Player 1 commands the left half and left hand of the chimera, while Player 2 commands the right half and right hand.
+Alternating Steps (W & S): Both players can press W (forward) and S (backward), but locomotion is strictly step-by-step and alternating. When one player presses W, the chimera takes a single step forward and stops, waiting until the partner presses W to take the next stride (each step requires a discrete key press). The exact same alternating cadence governs moving backward with S.
+Step Cadence & Acceleration (0.5s Window): After a step is taken, the partner has a 0.5-second cadence window to press W or S to chain the next stride smoothly. Rapidly alternating step inputs within this 0.5s window accelerates the chimera into a brisk march/sprint.
+Conflict Resolution (Stall): If both players press conflicting movement directions simultaneously (e.g., one presses W while the other presses S, or conflicting turns), the shared chimera body stands completely still (stalls) until inputs alignCross-Turning
+Alternating Discrete Steps (W & S): Every step requires a distinct keypress (holding keys down is disabled). When one player taps W, the chimera takes a single forward stride and waits until the second player taps W to execute the matching stride with the opposite leg. The identical alternating single-step rule governs stepping backward with SDynamic Weapon-Based Roles (Swappable): Roles are not permanently bound to predefined classes. Each player controls one hand/side of the body, and their tactical role (melee combatant, defender, ranged sniper, or spellcaster) adapts dynamically according to whichever weapon or spellbook they currently equip or swap during gameplay.
+Action & Combat Mechanics OverviewConflicting Inputs (Freeze): If both players press opposing movement keys simultaneously (e.g., Player 1 inputs forward while Player 2 inputs backward), the inputs cancel out and the chimera body stands completely still until both players synchronize.
+Restricted Cross-Turning (A & D): Neither player can turn toward their own side's blind spot. Left Player cannot turn left (A is disabled for Player 1) and turns the body right using D. Right Player cannot turn right (D is disabled for Player 2) and turns the body left using A. Steering requires continuous verbal calling and cross-body cooperation.
+Dynamic Hand-Equipped Roles: Players are not locked into static Warrior or Mage classes. Instead, roles and combat capabilities are determined entirely by what each player equips in their respective hand (Left Hand vs. Right Hand), allowing players to freely swap weapons, shields, and spellbooks to meet tactical demands.
+Control & Split-Body Comparison
+
+
+Parameter
+Player 1 (Left Half & Left Hand)
+Player 2 (Right Half & Right Hand)
+Locomotion Inputs
+W/S (alternating steps, 0.5s cadence), D (turn whole body right; A disabled).
+W/S (alternating steps, 0.5s cadence), A (turn whole body left; D disabled).
+Camera & View
+Shared First-Person Perspective (FPS); renders left hand and active gear.
+Shared First-Person Perspective (FPS); renders right hand and active gear.
+Melee & Defense Control
+Daggerfall/Arena-style directional mouse gestures (slashes/thrusts) and physical directional shield positioning.
+Daggerfall/Arena-style directional mouse gestures (slashes/thrusts) and physical directional shield positioning.
+Evasion & Spells
+No dash; relies on step cadence acceleration. High-cost, tactical spellcasting when equipping Spellbook.
+No dash; relies on step cadence acceleration. High-cost, tactical spellcasting when equipping Spellbook.
+
+Core Synergy & Combat Rules
+Daggerfall / Arena Gesture Combat: Melee attacks are initiated with active directional mouse swipes (horizontal slashes, overhead strikes, forward thrusts), translating mouse gesture trajectory directly into physical weapon arcs.
+Directional Physical Shield Blocking: Blocking requires actively aiming the shield towards the incoming strike, arrow, or projectile angle; non-directional passive blocking is ineffective.
+Expensive Tactical Magic: Spells carry heavy mana costs and substantial cast commitments, serving as decisive tactical interventions rather than rapid spam.4. Weapon & Spell Arsenal (Swappable Loadouts)
+Physical & Ranged Weaponry
+Longsword (Physical Mouse-Swipe Melee): Executed via Daggerfall/Arena-style sharp mouse swipes. Swiping left, right, or downward physically sweeps the blade across the first-person view to slash skeletons or sever taut tripwire cords, with collision hitboxes driven by swing trajectory.
+Small Round Shield Active defensive off-hand tool; requires physically aiming/angling the shield toward incoming melee strikes, wall trap arrows, or ranged projectiles to successfully block or parry/ Buckler (Directional Blocking): To successfully block incoming melee strikes, wall trap arrows, or projectile volleys, the player holding the buckler must physically aim and angle the shield toward the incoming attack vector using mouse aim.
+CrossbowHigh-damage single-shot ranged weapon with a reload cooldown, ideal for picking off distant archers or discharging remote tripwires from safety (Physical Ranged): Precise single-shot ranged weapon requiring a reload cooldown. Excellent for picking off distant archers, triggering remote tripwires, or conserving precious mana.
+Spellbook (Expensive Arcane MagicSpellbook Arsenal (High-Cost / Expensive Magic)
+Fireball (Expensive Damage): High-impact arcane explosive aimed in first person. Consumes a major portion of the shared mana pool. Incinerates groups, shatters boss barrier nodes, and burns distant trap ropes.
+Arcane Barrier (Expensive Defense): Summons a temporary protective ward absorbing incoming damage from all angles. Demands substantial mana, reserved for lethal burst attacks.
+HealConsumes significant mana to restore shared chimera health over a channeled duration, requiring both players to coordinate safe positioning and steady step rhythm during casting (Expensive Recovery): Channeled restoration spell that replenishes shared health at heavy mana expenditure, requiring both players to coordinate safe positioning during the channel.
+5. Core Loop, Enemy AI & Level Flow
+A single playthrough lasts 10–15 minutes across an introductory sequence and 3 sequential stages, supported by checkpoints between rooms, environmental hazards, and immersive diegetic hints (environmental cues, glowing runes, visual weapon/hand states) instead of intrusive UI text.
+[Stage 1: Awakening Chamber] ➔ [Checkpoint] ➔ [Stage 2: Combat Arena & Traps] ➔ [Checkpoint] ➔ [Stage 3: Final Sanctum (Boss)] ➔ [Fade + Text Epilogue]
+Stage 1: Awakening Chamber (Immersive Onboarding)
+Players wake in a safe starting chamber immediately following the opening slideshow to master the shared first-person camera, alternating W/S step cadence within the 0.5s acceleration window, and inverted turning (Player 1 turns right with D, Player 2 turns left with A).
+Diegetic cues guide both players to synchronize alternating steps and coordinate turns to face a taut demonstration tripwire. One player slashes the wire using a directional mouse gesture with the Longsword to harmlessly discharge an arrow trap into stone, while the other channels a costly Fireball to destroy a glowing runic lock on the exit door.
+Interactive Trap Introduction (Taut Tripwire): A visible tripwire rope stretched across the corridor connects to a wall-mounted arrow launcher. Players can safely sever the taut line via a mouse-gesture Longsword swipe or a Fireball to discharge arrows harmlessly before walking through.Stage 2: Combat Arena (Trial by Combat)
+A pillared hall populated by skeleton footmen and archers combined with deadly floor tripwires rigged to wall arrow slits. Both players must coordinate rapid alternating steps within the 0.5s acceleration window to evade enemy charges without stalling.
+Enemy AI Design (Simple & Readable): Skeletons exhibit predictable strike animations and distinct anticipation windups, enabling players to coordinate directional shield angles and execute responsive mouse-gesture counter-swipes.
+Combat Feel ("Juice"): Melee weapon gestures deliver crisp hitstop (impact frames), tactile stagger, and bone debris VFX. Players alternate W/S steps and combine D (turn right) and A (turn left) to orbit foes while swapping between offensive swings, crossbow shots, and costly spells.
+Environmental Hazards: Obvious Traps
+Visible Physical Hazards: Prominent taut tripwires stretched across doorways and hallway choke points, rigged to wall arrow slits and falling braziers.
+Interactive Risk-Reward: Players can cut tripwires with gesture-based Longsword slashes, detonate them from range with a Crossbow or Fireball, or bait charging skeletons across wire triggers to impale entire packs with wall darts.
+Co-op Communication: Through the shared first-person view, both players spot hazards together and call out step cadences and directional turns (Player 1 D for right, Player 2 A for left) to align weapon swings or raise the shield toward projectile angles.
+Combat Trap Utilization: During skirmishes, players can intentionally trigger traps using gesture strikes or ranged shots to decimate pursuing skeleton waves while shielding or maintaining step acceleration to escape the hazard zone.Stage 3: Final Sanctum (Boss: The Necromancer — Single-Phase Encounter)
+Boss Mechanics (1 Phase): The Necromancer teleports around the sanctum, summons skeleton minions, shields behind runic barrier nodes, and unleashes telegraphed dark magic bolts.
+Windups & Counterplay: Dark bolts display luminous windup telegraphs. Players maintain a rapid alternating 0.5s step cadence to sprint and maneuver, angle the shield directly at incoming bolts, use gesture-based sword thrusts on skeletons, and conserve mana for decisive Fireballs against barrier nodes.
+Finale: Defeating the Necromancer triggers a fade-to-black + narrative text epilogue describing the shattered curse and the two friends returning to their separate bodies.
+6. Architecture & Unity Implementation
+
+
+Module
+Architectural Solution
+Purpose in Build
+Networking
+Unity Netcode for GameObjects (NGO) / Mirror
+Direct IP / LAN connection over Radmin VPN with minimal latency between Host and Client.
+Locomotion & Physics Authority
+Host Authoritative (StepStateMachine & Turn Resolver)
+Host manages alternating W/S step turns, tracks the 0.5s cadence acceleration timer, executes conflict stalls, and enforces asymmetric turning (Host/Player 1 right turn D; Client/Player 2 left turn A RPCs).
+Combat & Gesture Authority
+Client-Predicted / Host-Validated Combat Events
+Translates mouse drag gestures into directional swing vectors, validates physical directional shield block angles, and tracks high-cost mana expenditure.
+Cameras & Visuals
+Synchronized First-Person Camera + 2.5D Sprites
+Both Host and Client render the identical First-Person camera view from the chimera head, displaying both left and right animated hands/gear.
+
+NetworkNetwork Body Synchronization
+Root Prefab: Single unified root prefab (BoneChimera_Root) with synchronized child transforms for Warrior and Mage viewpoints, containing shared health, collision, and networked state components.
+Position & Turn Sync: NetworkTransform synchronizes root position and yaw rotation seamlessly to both players as alternating steps (W/S) and turn inputs (P1 right turn D, P2 left turn Ayaw rotation seamlessly to both machines as alternating steps and cross-turns execute on the Host.
+Equipment & Gesture Sync: Hand rig states, directional swing vectors, and active shield block rotations sync across network RPCs to reflect weapon actions on both players' shared view& Action Sync: Synchronized camera orientation and mouse-swipe / shield-angle data are replicated over low-latency RPCs to ensure identical visual feedback and combat state.
+Checkpoints: Saves state automatically on the Host at each room entrance; if shared HP reaches zero, both players respawn together at the active checkpoint with full HP.
+7. Prototyping Risks & Mitigations
+48-Hour Art Bottleneck (Frame-by-Frame Sprites & Hands): Creating frame-by-frame 2.5D sprites and animated first-person weapon hands from scratch can bottleneck a 48-hour jam.
+Mitigation: Keep frame counts lean (2–3 frames for swings, blocks, and enemy walks), reuse environment textures, keep the opening slideshow to 4–5 static illustrated frames, and focus art passes on first-person hands, weapons, and skeleton sprites.
+Motion Disorientation in Shared FPS: Turning the shared first-person camera through asymmetric key inputs (P1 right turn D, P2 left turn A) could feel jarring.
+Mitigation: Apply smooth damping to shared camera yaw rotation during turns and provide subtle hand-sway cues so both players anticipate body orientation changes.
+Locomotion Deadlocks & Step Input Timing: Strict alternating steps could lead to frustrating stalls if players desynchronize their stride.
+Mitigation: Provide clear rhythmic audio-visual pacing cues, a forgiving 0.5s cadence buffer window for acceleration, and distinct audio feedback when a conflict stall occurs.Mitigations
+8. MVP & Scope Prioritization (48-Hour Jam Plan)
+Must Have (Core Vertical Slice)
+Opening illustrated slideshow sequence (4–5 static hand-drawn frames + fade-out Necromancer monologue).
+Shared First-Person Camera: Synchronized FPS perspective rendering both player hands and loadouts on both screens.
+Split-Body Alternating Locomotion: W/S alternating step lock, 0.5s cadence acceleration, conflict stall on opposing inputs, and asymmetric turning (Player 1 right turn D, Player 2 left turn A).
+Gesture-Based Melee: Daggerfall/Arena-style directional mouse swipes (slashes, thrusts) with crisp hitstop and impact feedback.
+Active Directional Shield Blocking: Physically positioning and angling the buckler toward incoming strikes and arrows.
+Swappable Weapon Roles & Expensive Magic: Equippable Longsword, Buckler, Crossbow, and Spellbook with high-cost, high-impact spells (Fireball, Arcane Barrier, Heal).
+Interactive Environmental Traps: Obvious taut tripwires cuttable with gesture strikes or destructible with ranged attacks to discharge arrows or skewer enemies.
+Multiplayer Connectivity: Direct IP LAN connectivity over Radmin VPN and checkpoint respawn system.
+3 Complete Stages: Stage 1 (Awakening Chamber), Stage 2 (Combat Arena & Traps), and Stage 3 (Single-Phase Necromancer Boss with barrier nodes and summons) concluding in a Fade+Text finale.
+HUD & Feedback: Shared HP bar, mana/cooldown trackers, and clear cadence rhythm indicators.
+Should Have (Polish)
+Secondary environmental hazards (collapsible ceiling rubble / chandelier drops) triggerable by ranged hits.
+Full SFX pass for weapon swings, shield impacts, spell bursts, and trap discharges.
+Could Have (Stretch Goals)
+Post-game run stats breakdown, pause menu, mid-game reconnection handling, and localization beyond English.
