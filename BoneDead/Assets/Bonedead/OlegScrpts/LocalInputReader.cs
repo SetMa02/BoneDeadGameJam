@@ -10,9 +10,21 @@ namespace Bonedead
         SharedBody boundBody;
         int seq;
         bool sentTurnHeld;
+        StepDirection? autoStep;
+        long lastAutoSecond;
 
         /// Escape releases the cursor for the UI; while released all input is neutral.
         public bool CursorReleased { get; private set; }
+
+        void Awake()
+        {
+            // Test aid: "-autoStep W" or "-autoStep S" presses that key once per server second, no focus
+            // needed, so two windows on one PC can press together.
+            var args = System.Environment.GetCommandLineArgs();
+            int i = System.Array.IndexOf(args, "-autoStep");
+            if (i >= 0 && i + 1 < args.Length)
+                autoStep = args[i + 1].ToUpperInvariant() == "S" ? StepDirection.Backward : StepDirection.Forward;
+        }
 
         void Update()
         {
@@ -31,6 +43,13 @@ namespace Bonedead
             if (inSession && keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
                 CursorReleased = !CursorReleased;
             ApplyCursor(inSession && !CursorReleased);
+
+            if (inSession && autoStep.HasValue)
+            {
+                long second = (long)System.Math.Floor(body.ServerNow);
+                if (second != lastAutoSecond) { lastAutoSecond = second; body.SubmitStep(autoStep.Value, ++seq); }
+                return;
+            }
 
             bool canControl = inSession && keyboard != null && Application.isFocused && !CursorReleased;
             if (!canControl)

@@ -19,6 +19,10 @@ namespace Bonedead
         public string Address = "127.0.0.1";
         public string Port = "7777";
 
+        /// Host's choice: simple walk (both press the same W/S) or the original take-turns walk.
+        /// Starts from MovementConfig.Mode; the host can change it in the menu or during the session.
+        public bool SimpleWalk { get; private set; }
+
         /// Last connection message shown in the menu (errors, disconnect reasons).
         public string Status { get; private set; } = "";
 
@@ -38,6 +42,7 @@ namespace Bonedead
         {
             Instance = this;
             Application.runInBackground = true; // the unfocused instance must keep the network alive
+            SimpleWalk = bodyPrefab.Config.Mode == StepMode.Together;
 
             networkManager.ConnectionApprovalCallback = ApproveConnection;
             networkManager.OnClientConnectedCallback += OnClientConnected;
@@ -54,6 +59,7 @@ namespace Bonedead
                 if (args[i] == "-port") Port = next;
                 if (args[i] == "-join") Address = next;
             }
+            if (System.Array.IndexOf(args, "-simpleWalk") >= 0) SimpleWalk = true;
             if (System.Array.IndexOf(args, "-host") >= 0) StartHost();
             else if (System.Array.IndexOf(args, "-join") >= 0) StartClient();
         }
@@ -101,8 +107,16 @@ namespace Bonedead
 
             body = Instantiate(bodyPrefab, spawnPoint.position, spawnPoint.rotation);
             body.NetworkObject.Spawn();
+            body.SetSimpleWalk(SimpleWalk);
             Status = "";
             Debug.Log($"[Bonedead] Hosting on UDP {port} (listen 0.0.0.0)");
+        }
+
+        public void SetSimpleWalk(bool on)
+        {
+            if (IsRunning && !IsHost) return; // only the host decides
+            SimpleWalk = on;
+            if (body != null && body.IsSpawned) body.SetSimpleWalk(on);
         }
 
         public void StartClient()

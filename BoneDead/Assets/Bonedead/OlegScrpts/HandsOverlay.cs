@@ -86,21 +86,28 @@ namespace Bonedead
             bool isLeft = side == Side.Left;
             var rect = image.rectTransform;
             Vector2 rest = new Vector2(isLeft ? restOffset.x : -restOffset.x, restOffset.y);
-            rect.anchoredPosition = KeepOnScreen(rest + Vector2.Scale(pose, cfg.MaxOffset), rect.sizeDelta, isLeft, cfg.MinVisibleFraction);
+            rect.anchoredPosition = PoseToScreen(pose, rest, rect.sizeDelta, isLeft, cfg.MinVisibleFraction);
             rect.localEulerAngles = new Vector3(0f, 0f, restRotation - pose.x * cfg.MaxTilt);
         }
 
-        // Anchored position limits so at least `visible` of the image stays inside the canvas.
-        Vector2 KeepOnScreen(Vector2 pos, Vector2 size, bool isLeft, float visible)
+        // Pose 0 = rest; pose ±1 = the screen edge on that side, so the hand can reach the whole screen.
+        // Edges are where only `visible` of the image is still inside the canvas.
+        Vector2 PoseToScreen(Vector2 pose, Vector2 rest, Vector2 size, bool isLeft, float visible)
         {
             Vector2 parent = ((RectTransform)handsRoot.transform).rect.size;
             float hidden = 1f - visible;
-            float y = Mathf.Clamp(pos.y, -size.y * hidden, parent.y - size.y * visible);
-            float x = isLeft
-                ? Mathf.Clamp(pos.x, -size.x * hidden, parent.x - size.x * visible)       // pivot at left edge
-                : Mathf.Clamp(pos.x, -(parent.x - size.x * visible), size.x * hidden);    // pivot at right edge
-            return new Vector2(x, y);
+            Vector2 min = isLeft
+                ? new Vector2(-size.x * hidden, -size.y * hidden)                         // pivot at left edge
+                : new Vector2(-(parent.x - size.x * visible), -size.y * hidden);          // pivot at right edge
+            Vector2 max = isLeft
+                ? new Vector2(parent.x - size.x * visible, parent.y - size.y * visible)
+                : new Vector2(size.x * hidden, parent.y - size.y * visible);
+            rest = Vector2.Max(min, Vector2.Min(max, rest));
+            return new Vector2(Axis(pose.x, rest.x, min.x, max.x), Axis(pose.y, rest.y, min.y, max.y));
         }
+
+        static float Axis(float t, float rest, float min, float max) =>
+            t >= 0f ? Mathf.Lerp(rest, max, t) : Mathf.Lerp(rest, min, -t);
 
 #if UNITY_EDITOR
         // Inspector edits show up immediately, in edit mode and in Play mode.

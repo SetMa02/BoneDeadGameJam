@@ -2,11 +2,21 @@ using UnityEngine;
 
 namespace Bonedead
 {
+    public enum StepMode
+    {
+        Alternating, // players take turns: P1, P2, P1... (GDD)
+        Together,    // simplified: both press the same W or S together; one press alone does nothing
+    }
+
     /// Tuning for shared-body locomotion. Starting values from the task, not final balance.
     [CreateAssetMenu(menuName = "Bonedead/Movement Config")]
     public class MovementConfig : ScriptableObject
     {
         [Header("Steps")]
+        [Tooltip("Alternating = take turns (GDD). Together = simplified: a step happens only when both press the same key.")]
+        public StepMode Mode = StepMode.Alternating;
+        [Tooltip("Together mode: the two presses must arrive at the server within this many seconds.")]
+        public float TogetherWindow = 0.25f;
         public float StepDistance = 0.55f;
         public float BaseStepDuration = 0.32f;
         [Tooltip("Partner's next step within this many seconds (<=) keeps the chain.")]

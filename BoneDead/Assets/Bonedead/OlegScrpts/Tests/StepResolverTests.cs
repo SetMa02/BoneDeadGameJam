@@ -227,5 +227,75 @@ namespace Bonedead.Tests
             Advance(0.5);
             Assert.AreEqual(0f, r.AngularVelocity);
         }
+
+        // ---- Together mode: both press the same key ----
+
+        [Test]
+        public void TogetherBothSameKeyMakesOneStep()
+        {
+            r.Mode = StepMode.Together;
+            r.SubmitStep(P1, W, ++seq, now);
+            Assert.IsNull(r.Current, "one press alone does not move");
+            now += 0.1;
+            r.SubmitStep(P2, W, ++seq, now);
+            Assert.NotNull(r.Current);
+            Assert.AreEqual(W, r.Current.Direction);
+            Assert.AreEqual(1, r.AcceptedCount);
+            Assert.AreEqual(Side.None, r.ExpectedSide, "no turn order in Together mode");
+        }
+
+        [Test]
+        public void TogetherLonePressExpires()
+        {
+            r.Mode = StepMode.Together;
+            r.SubmitStep(P1, S, ++seq, now);
+            Advance(config.TogetherWindow + 0.01);
+            r.SubmitStep(P2, S, ++seq, now);
+            Advance(0.01);
+            Assert.IsNull(r.Current, "partner pressed too late");
+            Assert.AreEqual(0, r.AcceptedCount);
+        }
+
+        [Test]
+        public void TogetherOppositeKeysStall()
+        {
+            r.Mode = StepMode.Together;
+            r.SubmitStep(P1, W, ++seq, now);
+            r.SubmitStep(P2, S, ++seq, now + 0.05);
+            Assert.IsNull(r.Current);
+            Assert.Greater(r.StallUntil, now);
+        }
+
+        [Test]
+        public void HostCanSwitchModeDuringSession()
+        {
+            Assert.NotNull(Press(P1, W));
+            Assert.AreEqual(P2, r.ExpectedSide);
+
+            r.Mode = StepMode.Together;
+            Assert.AreEqual(Side.None, r.ExpectedSide, "turn order is dropped");
+            r.SubmitStep(P1, W, ++seq, now);
+            Advance(0.05);
+            Assert.IsNull(r.Current, "one press alone does nothing in Together");
+            r.SubmitStep(P2, W, ++seq, now);
+            Assert.NotNull(r.Current);
+            FinishSteps();
+
+            r.SubmitStep(P1, W, ++seq, now);
+            r.Mode = StepMode.Alternating;
+            Advance(config.TogetherWindow + 0.1);
+            Assert.IsNull(r.Current, "a press waiting for its partner is dropped on switch");
+            Assert.NotNull(Press(P2, W), "Alternating again: anyone may start");
+        }
+
+        [Test]
+        public void TogetherSamePlayerTwiceIsNotAPair()
+        {
+            r.Mode = StepMode.Together;
+            r.SubmitStep(P1, W, ++seq, now);
+            r.SubmitStep(P1, W, ++seq, now + 0.05);
+            Assert.IsNull(r.Current);
+            Assert.AreEqual(0, r.AcceptedCount);
+        }
     }
 }

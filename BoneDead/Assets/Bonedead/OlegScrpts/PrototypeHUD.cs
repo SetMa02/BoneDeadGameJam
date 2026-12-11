@@ -45,6 +45,24 @@ namespace Bonedead
             GUILayout.Space(6);
             if (!string.IsNullOrEmpty(session.Status)) GUILayout.Label(session.Status);
             GUILayout.EndArea();
+
+            DrawWalkMode(new Rect(20, 290, 380, 80), session.SimpleWalk, canChange: true,
+                "Applies when you Host; can be changed in game (Esc).");
+        }
+
+        // Host-only switch between the simple walk and the original take-turns walk.
+        void DrawWalkMode(Rect area, bool simple, bool canChange, string hint)
+        {
+            GUILayout.BeginArea(area, GUI.skin.box);
+            GUILayout.Label("Walk mode" + (canChange ? "" : " (host decides)"));
+            GUI.enabled = canChange;
+            bool now = GUILayout.Toggle(simple, simple
+                ? " SIMPLE: both press the same W/S together"
+                : " ORIGINAL: take turns P1, P2, P1...");
+            GUI.enabled = true;
+            if (now != simple) session.SetSimpleWalk(now);
+            GUILayout.Label(hint);
+            GUILayout.EndArea();
         }
 
         void DrawConnecting()
@@ -68,9 +86,14 @@ namespace Bonedead
             GUILayout.Label(hud.SessionActive ? "Connected" : "Waiting for partner");
             if (hud.SessionActive)
             {
-                string next = hud.Expected == Side.None ? "Either" : hud.Expected == Side.Left ? "Left" : "Right";
-                bool mine = hud.Expected == Side.None || hud.Expected == session.LocalSide;
-                GUILayout.Label($"Next step: {next}{(mine ? "  <- you" : "")}");
+                if (hud.TogetherMode)
+                    GUILayout.Label("Step: press W/S TOGETHER with partner");
+                else
+                {
+                    string next = hud.Expected == Side.None ? "Either" : hud.Expected == Side.Left ? "Left" : "Right";
+                    bool mine = hud.Expected == Side.None || hud.Expected == session.LocalSide;
+                    GUILayout.Label($"Next step: {next}{(mine ? "  <- you" : "")}");
+                }
 
                 float remaining = Mathf.Clamp01((float)(hud.ChainDeadline - now) / body.Config.CadenceWindow);
                 float multiplier = remaining > 0f ? hud.Multiplier : 1f;
@@ -79,6 +102,12 @@ namespace Bonedead
             GUILayout.Label(input.CursorReleased ? "Esc: resume control" : "Esc: release cursor");
             if (input.CursorReleased && GUILayout.Button("Disconnect")) session.Disconnect();
             GUILayout.EndArea();
+
+            if (session.IsHost)
+                DrawWalkMode(new Rect(20, 280, 360, 80), hud.TogetherMode, canChange: input.CursorReleased,
+                    input.CursorReleased ? "Click to switch for both players" : "Esc, then click to switch");
+            else
+                DrawWalkMode(new Rect(20, 280, 360, 80), hud.TogetherMode, canChange: false, "Only the host can switch it");
 
             if (hud.TurnConflict) GUI.Label(new Rect(0, Screen.height * 0.3f, Screen.width, 50), "TURN CONFLICT", big);
             else if (hud.StallUntil > now) GUI.Label(new Rect(0, Screen.height * 0.3f, Screen.width, 50), "STALL", big);
