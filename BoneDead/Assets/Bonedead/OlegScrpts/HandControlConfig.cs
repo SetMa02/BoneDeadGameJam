@@ -23,8 +23,6 @@ namespace Bonedead
         public float InterpolationDelay = 0.1f;
 
         [Header("Drawing (reference pixels, 1920x1080)")]
-        [Tooltip("Screen offset at pose = 1 on each axis.")]
-        public Vector2 MaxOffset = new Vector2(420f, 260f);
         [Tooltip("Hand tilt in degrees at the horizontal limit.")]
         public float MaxTilt = 12f;
         [Tooltip("Part of the image that always stays on screen.")]

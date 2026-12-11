@@ -39,7 +39,28 @@ namespace Bonedead
         bool leftTurnHeld, rightTurnHeld;
         bool active;
 
-        public StepResolver(MovementConfig config) { this.config = config; }
+        StepMode mode;
+
+        public StepResolver(MovementConfig config)
+        {
+            this.config = config;
+            mode = config.Mode;
+        }
+
+        /// Walking rules; the host may switch them at any time. Switching drops presses still waiting
+        /// for a decision and the rhythm chain; a step already in progress finishes.
+        public StepMode Mode
+        {
+            get => mode;
+            set
+            {
+                if (mode == value) return;
+                mode = value;
+                arbitration.Clear();
+                ResetChain();
+                ExpectedSide = Side.None;
+            }
+        }
 
         /// Who may take the next step; None means either player.
         public Side ExpectedSide { get; private set; }
@@ -73,6 +94,8 @@ namespace Bonedead
             if (!AcceptSeq(side, seq)) return false;
             if (!active) return Reject(side, "Session not active");
             if (TurnConflict) return Reject(side, "Turn conflict");
+            var command = new Command { Side = side, Direction = direction, Time = now, Seq = seq };
+            if (mode == StepMode.Together) return SubmitTogether(command);
 
             for (int i = 0; i < arbitration.Count; i++)
             {
@@ -84,8 +107,41 @@ namespace Bonedead
                 }
             }
 
-            arbitration.Add(new Command { Side = side, Direction = direction, Time = now, Seq = seq });
+            arbitration.Add(command);
             return true;
+        }
+
+        // Together mode: a press waits for the partner's press; same key -> one step, opposite -> Stall.
+        bool SubmitTogether(Command command)
+        {
+            for (int i = 0; i < arbitration.Count; i++)
+            {
+                var other = arbitration[i];
+                if (other.Side == command.Side || command.Time - other.Time > config.TogetherWindow) continue;
+                if (other.Direction != command.Direction)
+                {
+                    Stall(command.Time, "Stall: opposite steps");
+                    return false;
+                }
+                arbitration.RemoveAt(i);
+                if (Current != null && buffered.Count >= config.MaxPendingSteps) return Reject(command.Side, "Step buffer full");
+                Accept(command);
+                return true;
+            }
+            arbitration.RemoveAll(c => c.Side == command.Side); // a newer press replaces the same player's older one
+            arbitration.Add(command);
+            return true;
+        }
+
+        // Together mode: a press nobody joined in time is dropped.
+        void ExpireLonePresses(double now)
+        {
+            for (int i = arbitration.Count - 1; i >= 0; i--)
+            {
+                if (now - arbitration[i].Time <= config.TogetherWindow) continue;
+                Reject(arbitration[i].Side, "Partner did not press");
+                arbitration.RemoveAt(i);
+            }
         }
 
         public void SetTurnHeld(Side side, bool held, int seq, double now)
@@ -106,7 +162,8 @@ namespace Bonedead
         /// Resolves commands whose conflict window has closed and updates turning.
         public void Tick(double now, float deltaTime)
         {
-            ResolveRipeCommands(now);
+            if (mode == StepMode.Together) ExpireLonePresses(now);
+            else ResolveRipeCommands(now);
             UpdateTurn(deltaTime);
         }
 
@@ -146,7 +203,11 @@ namespace Bonedead
             if (TurnConflict) { Reject(command.Side, "Turn conflict"); return; }
             if (ExpectedSide != Side.None && command.Side != ExpectedSide) { Reject(command.Side, "Not your step"); return; }
             if (Current != null && buffered.Count >= config.MaxPendingSteps) { Reject(command.Side, "Step buffer full"); return; }
+            Accept(command);
+        }
 
+        void Accept(Command command)
+        {
             bool chained = command.Time - lastAcceptTime <= config.CadenceWindow && command.Direction == lastDirection;
             float multiplier = chained
                 ? System.Math.Min(lastMultiplier + config.SpeedIncreasePerChainedStep, config.MaxSpeedMultiplier)
@@ -155,7 +216,8 @@ namespace Bonedead
             lastAcceptTime = command.Time;
             lastDirection = command.Direction;
             lastMultiplier = multiplier;
-            ExpectedSide = command.Side == Side.Left ? Side.Right : Side.Left;
+            ExpectedSide = mode == StepMode.Together ? Side.None
+                : command.Side == Side.Left ? Side.Right : Side.Left;
             LastAcceptedSeq = command.Seq;
             AcceptedCount++;
 

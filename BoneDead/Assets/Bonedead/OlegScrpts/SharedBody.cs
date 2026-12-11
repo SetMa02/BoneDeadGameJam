@@ -9,6 +9,7 @@ namespace Bonedead
     public struct BodyHudState : INetworkSerializable, IEquatable<BodyHudState>
     {
         public bool SessionActive;
+        public bool TogetherMode;
         public Side Expected;
         public float Multiplier;
         public double ChainDeadline;
@@ -23,6 +24,7 @@ namespace Bonedead
         public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
         {
             serializer.SerializeValue(ref SessionActive);
+            serializer.SerializeValue(ref TogetherMode);
             serializer.SerializeValue(ref Expected);
             serializer.SerializeValue(ref Multiplier);
             serializer.SerializeValue(ref ChainDeadline);
@@ -36,7 +38,7 @@ namespace Bonedead
         }
 
         public bool Equals(BodyHudState o) =>
-            SessionActive == o.SessionActive && Expected == o.Expected && Multiplier == o.Multiplier &&
+            SessionActive == o.SessionActive && TogetherMode == o.TogetherMode && Expected == o.Expected && Multiplier == o.Multiplier &&
             ChainDeadline == o.ChainDeadline && StallUntil == o.StallUntil && TurnConflict == o.TurnConflict &&
             Stepping == o.Stepping && LastAcceptedSeq == o.LastAcceptedSeq && AcceptedCount == o.AcceptedCount &&
             RejectCount == o.RejectCount && LastReject == o.LastReject;
@@ -93,6 +95,16 @@ namespace Bonedead
         }
 
         // ---- Client -> server intents. Any connected client may call; the server validates the sender. ----
+
+        /// Server only (the host's menu): simple walk = both press the same key; otherwise take turns.
+        public void SetSimpleWalk(bool on)
+        {
+            if (!IsServer) return;
+            var mode = on ? StepMode.Together : StepMode.Alternating;
+            if (resolver.Mode == mode) return;
+            resolver.Mode = mode;
+            Debug.Log($"[Bonedead] Walk mode: {mode}");
+        }
 
         public void SubmitStep(StepDirection direction, int seq) => StepRpc(direction, seq);
         public void SubmitTurnHeld(bool held, int seq) => TurnRpc(held, seq);
@@ -153,6 +165,7 @@ namespace Bonedead
             Hud.Value = new BodyHudState
             {
                 SessionActive = resolver.Active,
+                TogetherMode = resolver.Mode == StepMode.Together,
                 Expected = resolver.ExpectedSide,
                 Multiplier = resolver.ChainMultiplier,
                 ChainDeadline = double.IsNegativeInfinity(resolver.ChainDeadline) ? 0 : resolver.ChainDeadline,

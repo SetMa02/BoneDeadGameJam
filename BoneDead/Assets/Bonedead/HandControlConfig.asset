@@ -18,6 +18,5 @@ MonoBehaviour:
   SendThreshold: 0.002
   ResendAfter: 0.25
   InterpolationDelay: 0.1
-  MaxOffset: {x: 420, y: 260}
   MaxTilt: 12
   MinVisibleFraction: 0.5
