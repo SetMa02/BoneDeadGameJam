@@ -61,9 +61,10 @@ namespace Bonedead
             double now = body.ServerNow;
             bool left = session.LocalSide == Side.Left;
 
-            GUILayout.BeginArea(new Rect(20, 20, 360, 220), GUI.skin.box);
+            GUILayout.BeginArea(new Rect(20, 20, 360, 250), GUI.skin.box);
             GUILayout.Label(left ? "You: LEFT HALF (P1)" : "You: RIGHT HALF (P2)");
             GUILayout.Label(left ? "W/S: step   A: turn left" : "W/S: step   D: turn right");
+            GUILayout.Label(left ? "Mouse: move LEFT hand" : "Mouse: move RIGHT hand");
             GUILayout.Label(hud.SessionActive ? "Connected" : "Waiting for partner");
             if (hud.SessionActive)
             {
@@ -89,12 +90,18 @@ namespace Bonedead
         void DrawDebug(SharedBody body, BodyHudState hud)
         {
             var p = body.transform.position;
-            GUILayout.BeginArea(new Rect(Screen.width - 340, 20, 320, 170), GUI.skin.box);
+            GUILayout.BeginArea(new Rect(Screen.width - 340, 20, 320, 220), GUI.skin.box);
             GUILayout.Label($"pos ({p.x:0.00}, {p.z:0.00})  yaw {body.transform.eulerAngles.y:0.0}");
             GUILayout.Label($"expected {hud.Expected}  stepping {hud.Stepping}");
             GUILayout.Label($"accepted {hud.AcceptedCount} (last seq {hud.LastAcceptedSeq})  rejected {hud.RejectCount}");
             GUILayout.Label($"last reject: {hud.LastReject}");
             GUILayout.Label($"server time {body.ServerNow:0.00}");
+            var hands = HandsNetwork.Instance;
+            if (hands != null)
+            {
+                var l = hands.LeftPose.Value; var r = hands.RightPose.Value;
+                GUILayout.Label($"hand L ({l.Pose.x:0.00},{l.Pose.y:0.00}) #{l.Seq}  R ({r.Pose.x:0.00},{r.Pose.y:0.00}) #{r.Seq}");
+            }
             GUILayout.EndArea();
         }
     }

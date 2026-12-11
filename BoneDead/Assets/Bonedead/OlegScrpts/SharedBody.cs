@@ -65,6 +65,7 @@ namespace Bonedead
         /// Session gate, set by SessionController on the server once both players are connected.
         public bool SessionActive
         {
+            get => IsServer && resolver != null && resolver.Active;
             set { if (IsServer) resolver.Active = value; }
         }
 

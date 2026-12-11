@@ -71,6 +71,7 @@ namespace Bonedead.EditorTools
             head.localPosition = new Vector3(0f, config.CameraHeight, 0f);
 
             var body = go.AddComponent<SharedBody>();
+            go.AddComponent<HandsNetwork>();
             var so = new SerializedObject(body);
             so.FindProperty("config").objectReferenceValue = config;
             so.FindProperty("head").objectReferenceValue = head;
@@ -78,12 +79,30 @@ namespace Bonedead.EditorTools
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{Root}/SharedBody.prefab");
             Object.DestroyImmediate(go);
+            RegisterNetworkPrefab(prefab);
             return prefab.GetComponent<SharedBody>();
+        }
+
+        // The NetworkManager uses NGO's DefaultNetworkPrefabs list; the body must be in it exactly once.
+        static void RegisterNetworkPrefab(GameObject prefab)
+        {
+            const string listPath = "Assets/DefaultNetworkPrefabs.asset";
+            var list = AssetDatabase.LoadAssetAtPath<NetworkPrefabsList>(listPath);
+            if (list == null)
+            {
+                AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<NetworkPrefabsList>(), listPath);
+                list = AssetDatabase.LoadAssetAtPath<NetworkPrefabsList>(listPath);
+            }
+            if (list.Contains(prefab)) return;
+            list.Add(new NetworkPrefab { Prefab = prefab });
+            EditorUtility.SetDirty(list);
         }
 
         static void CreateScene(SharedBody bodyPrefab, Materials mats)
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            // Load after NewScene: it unloads unreferenced assets, which would leave a dead reference.
+            var handConfig = LoadOrCreate<HandControlConfig>($"{Root}/HandControlConfig.asset");
 
             BuildLevel(mats);
             var spawn = new GameObject("SpawnPoint").transform;
@@ -100,9 +119,14 @@ namespace Bonedead.EditorTools
             nm.NetworkConfig.ConnectionApproval = true;
             nm.NetworkConfig.EnableSceneManagement = false; // single fixed scene; the body is the only spawned object
             nm.NetworkConfig.PlayerPrefab = null;
+            var prefabList = AssetDatabase.LoadAssetAtPath<NetworkPrefabsList>("Assets/DefaultNetworkPrefabs.asset");
+            if (!nm.NetworkConfig.Prefabs.NetworkPrefabsLists.Contains(prefabList))
+                nm.NetworkConfig.Prefabs.NetworkPrefabsLists.Add(prefabList);
 
             var session = net.AddComponent<SessionController>();
             var input = net.AddComponent<LocalInputReader>();
+            var handInput = net.AddComponent<HandInputReader>();
+            SetRefs(handInput, ("config", handConfig), ("movementInput", input));
             var hud = net.AddComponent<PrototypeHUD>();
             SetRefs(session, ("networkManager", nm), ("bodyPrefab", bodyPrefab), ("spawnPoint", spawn));
             SetRefs(hud, ("session", session), ("input", input));
@@ -118,7 +142,7 @@ namespace Bonedead.EditorTools
             camGo.AddComponent<AudioListener>();
 
             camGo.AddComponent<SharedCameraRig>();
-            CreateHandsCanvas();
+            CreateHandsCanvas(handInput);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             // Prototype first (it is the startup scene); keep any scenes teammates added.
@@ -129,7 +153,7 @@ namespace Bonedead.EditorTools
         }
 
         /// Local Screen Space Overlay canvas with the two hand images (see HandsOverlay).
-        static void CreateHandsCanvas()
+        static void CreateHandsCanvas(HandInputReader handInput)
         {
             var go = new GameObject("HandsCanvas");
             var canvas = go.AddComponent<Canvas>();
@@ -155,7 +179,7 @@ namespace Bonedead.EditorTools
             var overlay = go.AddComponent<HandsOverlay>();
             overlay.LeftHandSprite = HandSprite("LeftHandSprite");
             overlay.RightHandSprite = HandSprite("RightHandSprite");
-            SetRefs(overlay, ("handsRoot", root), ("leftImage", left), ("rightImage", right));
+            SetRefs(overlay, ("handsRoot", root), ("leftImage", left), ("rightImage", right), ("input", handInput));
             overlay.ApplyLayout();
         }
 
@@ -247,9 +271,8 @@ namespace Bonedead.EditorTools
         {
             var asset = AssetDatabase.LoadAssetAtPath<T>(path);
             if (asset != null) return asset;
-            asset = ScriptableObject.CreateInstance<T>();
-            AssetDatabase.CreateAsset(asset, path);
-            return asset;
+            AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<T>(), path);
+            return AssetDatabase.LoadAssetAtPath<T>(path); // reload: the in-memory instance can go stale after later imports
         }
 
         /// Unlit materials: the project uses the URP 2D Renderer, which does not light 3D Lit meshes.
