@@ -5,7 +5,8 @@
         "Unity.Netcode.Runtime",
         "Unity.Networking.Transport",
         "Unity.InputSystem",
-        "Unity.Collections"
+        "Unity.Collections",
+        "UnityEngine.UI"
     ],
     "autoReferenced": true
 }

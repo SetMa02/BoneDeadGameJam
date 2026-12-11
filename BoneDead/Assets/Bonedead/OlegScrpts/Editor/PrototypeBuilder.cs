@@ -5,6 +5,7 @@ using Unity.Netcode.Transports.UTP;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Bonedead.EditorTools
 {
@@ -15,10 +16,13 @@ namespace Bonedead.EditorTools
         const string Root = "Assets/Bonedead";
         const string ScenePath = "Assets/Scenes/Prototype.unity";
         const string BuildPath = "Builds/Windows/Bonedead.exe";
+        const string HandsFolder = "Assets/Bonedead/Art/Hands";
 
         [MenuItem("Bonedead/Rebuild Prototype Scene")]
         public static void BuildAll()
         {
+            // The scene is regenerated from scratch: let the user save whatever is open first.
+            if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             Directory.CreateDirectory($"{Root}/Generated");
             var config = LoadOrCreate<MovementConfig>($"{Root}/MovementConfig.asset");
             var mats = new Materials();
@@ -103,7 +107,7 @@ namespace Bonedead.EditorTools
             SetRefs(session, ("networkManager", nm), ("bodyPrefab", bodyPrefab), ("spawnPoint", spawn));
             SetRefs(hud, ("session", session), ("input", input));
 
-            // The one camera + audio listener, with placeholder hands.
+            // The one camera + audio listener.
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             camGo.transform.SetPositionAndRotation(new Vector3(0f, 8f, -12f), Quaternion.Euler(30f, 20f, 0f));
             var cam = camGo.AddComponent<Camera>();
@@ -113,17 +117,68 @@ namespace Bonedead.EditorTools
             cam.backgroundColor = new Color(0.05f, 0.05f, 0.08f);
             camGo.AddComponent<AudioListener>();
 
-            var hands = new GameObject("Hands");
-            hands.transform.SetParent(camGo.transform, false);
-            Box("LeftHand", hands.transform, new Vector3(-0.32f, -0.3f, 0.6f), new Vector3(0.14f, 0.24f, 0.05f), mats.LeftHand, false, -12f);
-            Box("RightHand", hands.transform, new Vector3(0.32f, -0.3f, 0.6f), new Vector3(0.14f, 0.24f, 0.05f), mats.RightHand, false, 12f);
-            hands.SetActive(false);
-
-            var rig = camGo.AddComponent<SharedCameraRig>();
-            SetRefs(rig, ("hands", hands));
+            camGo.AddComponent<SharedCameraRig>();
+            CreateHandsCanvas();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
-            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+            // Prototype first (it is the startup scene); keep any scenes teammates added.
+            var scenes = new System.Collections.Generic.List<EditorBuildSettingsScene> { new EditorBuildSettingsScene(ScenePath, true) };
+            foreach (var s in EditorBuildSettings.scenes)
+                if (s.path != ScenePath) scenes.Add(s);
+            EditorBuildSettings.scenes = scenes.ToArray();
+        }
+
+        /// Local Screen Space Overlay canvas with the two hand images (see HandsOverlay).
+        static void CreateHandsCanvas()
+        {
+            var go = new GameObject("HandsCanvas");
+            var canvas = go.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = go.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 1f; // hands scale with screen height; anchors keep them in the corners
+
+            var root = new GameObject("Hands", typeof(RectTransform));
+            root.transform.SetParent(go.transform, false);
+            var rootRect = (RectTransform)root.transform;
+            rootRect.anchorMin = Vector2.zero;
+            rootRect.anchorMax = Vector2.one;
+            rootRect.offsetMin = rootRect.offsetMax = Vector2.zero;
+
+            var left = new GameObject("LeftHand", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            left.transform.SetParent(root.transform, false);
+            var right = new GameObject("RightHand", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            right.transform.SetParent(root.transform, false);
+
+            var overlay = go.AddComponent<HandsOverlay>();
+            overlay.LeftHandSprite = HandSprite("LeftHandSprite");
+            overlay.RightHandSprite = HandSprite("RightHandSprite");
+            SetRefs(overlay, ("handsRoot", root), ("leftImage", left), ("rightImage", right));
+            overlay.ApplyLayout();
+        }
+
+        /// Imports Art/Hands/<name>.png as a transparent single sprite; null if the PNG is not there yet.
+        static Sprite HandSprite(string name)
+        {
+            string path = $"{HandsFolder}/{name}.png";
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer == null)
+            {
+                Debug.LogWarning($"[Bonedead] {path} not found: assign the hand sprite on HandsCanvas > HandsOverlay.");
+                return null;
+            }
+            if (importer.textureType != TextureImporterType.Sprite || importer.spriteImportMode != SpriteImportMode.Single ||
+                !importer.alphaIsTransparency || importer.mipmapEnabled)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.alphaIsTransparency = true;
+                importer.mipmapEnabled = false;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
         }
 
         static void BuildLevel(Materials m)
@@ -158,13 +213,13 @@ namespace Bonedead.EditorTools
         static void WallZ(Transform parent, Materials m, float z1, float z2, float x) =>
             Box("Wall", parent, new Vector3(x, 1.5f, (z1 + z2) / 2f), new Vector3(0.3f, 3f, z2 - z1 + 0.3f), m.Wall, true);
 
-        static void Box(string name, Transform parent, Vector3 pos, Vector3 size, Material mat, bool collider, float rollZ = 0f)
+        static void Box(string name, Transform parent, Vector3 pos, Vector3 size, Material mat, bool collider)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
             go.transform.SetParent(parent, false);
             go.transform.localPosition = pos;
-            go.transform.localRotation = Quaternion.Euler(0f, 0f, rollZ);
+            go.transform.localRotation = Quaternion.identity;
             go.transform.localScale = size;
             go.GetComponent<MeshRenderer>().sharedMaterial = mat;
             if (!collider) Object.DestroyImmediate(go.GetComponent<Collider>());
@@ -200,7 +255,7 @@ namespace Bonedead.EditorTools
         /// Unlit materials: the project uses the URP 2D Renderer, which does not light 3D Lit meshes.
         class Materials
         {
-            public readonly Material Floor, Wall, Pillar, Mark, Turn, Goal, LeftHand, RightHand;
+            public readonly Material Floor, Wall, Pillar, Mark, Turn, Goal;
 
             public Materials()
             {
@@ -211,8 +266,6 @@ namespace Bonedead.EditorTools
                 Mark = Mat("Mark", new Color(0.9f, 0.9f, 0.9f));
                 Turn = Mat("Turn", new Color(0.95f, 0.8f, 0.2f));
                 Goal = Mat("Goal", new Color(0.2f, 0.85f, 0.35f));
-                LeftHand = Mat("LeftHand", new Color(0.85f, 0.8f, 0.65f));
-                RightHand = Mat("RightHand", new Color(0.7f, 0.75f, 0.85f));
             }
 
             static Material Mat(string name, Color color, Texture2D tex = null, Vector2 tiling = default)

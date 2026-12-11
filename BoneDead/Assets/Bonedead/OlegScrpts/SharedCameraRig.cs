@@ -7,8 +7,6 @@ namespace Bonedead
     [RequireComponent(typeof(Camera))]
     public class SharedCameraRig : MonoBehaviour
     {
-        [SerializeField] GameObject hands;
-
         Camera cam;
         Vector3 menuPosition;
         Quaternion menuRotation;
@@ -23,10 +21,7 @@ namespace Bonedead
         void LateUpdate()
         {
             var body = SharedBody.Instance;
-            bool inSession = body != null && body.IsSpawned;
-            hands.SetActive(inSession);
-
-            if (!inSession)
+            if (body == null || !body.IsSpawned)
             {
                 transform.SetPositionAndRotation(menuPosition, menuRotation);
                 return;
