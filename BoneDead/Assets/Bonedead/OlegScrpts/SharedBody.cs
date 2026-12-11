@@ -108,6 +108,14 @@ namespace Bonedead
 
         public void SubmitStep(StepDirection direction, int seq) => StepRpc(direction, seq);
         public void SubmitTurnHeld(bool held, int seq) => TurnRpc(held, seq);
+        public void SubmitStepHeld(StepDirection held, int seq) => StepHeldRpc(held, seq);
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        void StepHeldRpc(StepDirection held, int seq, RpcParams rpcParams = default)
+        {
+            var side = SessionController.Instance.SideOf(rpcParams.Receive.SenderClientId);
+            resolver.SetStepHeld(side, held, seq, ServerNow);
+        }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         void StepRpc(StepDirection direction, int seq, RpcParams rpcParams = default)

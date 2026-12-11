@@ -228,42 +228,94 @@ namespace Bonedead.Tests
             Assert.AreEqual(0f, r.AngularVelocity);
         }
 
-        // ---- Together mode: both press the same key ----
+        // ---- Simple walk (Together): walk while both HOLD the same key ----
 
-        [Test]
-        public void TogetherBothSameKeyMakesOneStep()
+        void Hold(Side side, StepDirection held) => r.SetStepHeld(side, held, ++seq, now);
+
+        // Advance in small frames, letting the motor eat each step like SharedBody does.
+        float Walk(double seconds)
         {
-            r.Mode = StepMode.Together;
-            r.SubmitStep(P1, W, ++seq, now);
-            Assert.IsNull(r.Current, "one press alone does not move");
-            now += 0.1;
-            r.SubmitStep(P2, W, ++seq, now);
-            Assert.NotNull(r.Current);
-            Assert.AreEqual(W, r.Current.Direction);
-            Assert.AreEqual(1, r.AcceptedCount);
-            Assert.AreEqual(Side.None, r.ExpectedSide, "no turn order in Together mode");
+            float moved = 0f;
+            for (double t = 0; t < seconds; t += 0.02)
+            {
+                Advance(0.02);
+                if (r.Current == null) continue;
+                float d = System.Math.Min(r.Current.Speed * 0.02f, r.Current.Remaining);
+                moved += r.Current.Direction == W ? d : -d;
+                r.ConsumeStep(d, false);
+            }
+            return moved;
         }
 
         [Test]
-        public void TogetherLonePressExpires()
+        public void SimpleWalkNeedsBothHolding()
         {
             r.Mode = StepMode.Together;
-            r.SubmitStep(P1, S, ++seq, now);
-            Advance(config.TogetherWindow + 0.01);
-            r.SubmitStep(P2, S, ++seq, now);
-            Advance(0.01);
-            Assert.IsNull(r.Current, "partner pressed too late");
+            Hold(P1, W);
+            Assert.AreEqual(0f, Walk(1.0), 1e-4f, "one player holding: body stands");
+            Hold(P2, W);
+            Assert.Greater(Walk(1.0), 1.5f, "both hold W: body keeps walking");
+            Hold(P2, StepDirection.None);
+            Advance(0.02);
+            Assert.IsNull(r.Current, "release stops at once");
+            Assert.AreEqual(0f, Walk(0.5), 1e-4f);
+        }
+
+        [Test]
+        public void SimpleWalkBackwardAndSpeedsUp()
+        {
+            r.Mode = StepMode.Together;
+            Hold(P1, S);
+            Hold(P2, S);
+            Assert.Less(Walk(0.4), 0f, "both hold S: walks backward");
+            Walk(2.0);
+            Assert.AreEqual(config.MaxSpeedMultiplier, r.Current.Multiplier, 1e-4f, "holding keeps the rhythm chain");
+        }
+
+        [Test]
+        public void SimpleWalkOppositeKeysStall()
+        {
+            r.Mode = StepMode.Together;
+            Hold(P1, W);
+            Hold(P2, S);
+            Assert.Greater(r.StallUntil, now);
+            Assert.AreEqual(0f, Walk(1.0), 1e-4f);
+        }
+
+        [Test]
+        public void SimpleWalkIgnoresPresses()
+        {
+            r.Mode = StepMode.Together;
+            Assert.IsNull(Press(P1, W));
+            Assert.IsNull(Press(P2, W));
             Assert.AreEqual(0, r.AcceptedCount);
         }
 
         [Test]
-        public void TogetherOppositeKeysStall()
+        public void SimpleWalkHoldBeforeSessionStartCounts()
+        {
+            r.Active = false;
+            r.Mode = StepMode.Together;
+            Hold(P1, W);
+            Hold(P2, W);
+            Assert.AreEqual(0f, Walk(0.5), 1e-4f, "no walking before the session");
+            r.Active = true;
+            Assert.Greater(Walk(0.5), 0.5f);
+        }
+
+        [Test]
+        public void SimpleWalkAgainstWallDoesNotRetryEveryFrame()
         {
             r.Mode = StepMode.Together;
-            r.SubmitStep(P1, W, ++seq, now);
-            r.SubmitStep(P2, S, ++seq, now + 0.05);
-            Assert.IsNull(r.Current);
-            Assert.Greater(r.StallUntil, now);
+            Hold(P1, W);
+            Hold(P2, W);
+            Advance(0.02);
+            r.ConsumeStep(0f, blocked: true);
+            int accepted = r.AcceptedCount;
+            for (int i = 0; i < 5; i++) Advance(0.02);
+            Assert.AreEqual(accepted, r.AcceptedCount, "waits before trying again");
+            Advance(config.BaseStepDuration);
+            Assert.NotNull(r.Current, "tries again later (e.g. after turning away)");
         }
 
         [Test]
@@ -274,28 +326,14 @@ namespace Bonedead.Tests
 
             r.Mode = StepMode.Together;
             Assert.AreEqual(Side.None, r.ExpectedSide, "turn order is dropped");
-            r.SubmitStep(P1, W, ++seq, now);
-            Advance(0.05);
-            Assert.IsNull(r.Current, "one press alone does nothing in Together");
-            r.SubmitStep(P2, W, ++seq, now);
-            Assert.NotNull(r.Current);
-            FinishSteps();
+            Hold(P1, W);
+            Hold(P2, W);
+            Assert.Greater(Walk(0.5), 0f);
 
-            r.SubmitStep(P1, W, ++seq, now);
             r.Mode = StepMode.Alternating;
-            Advance(config.TogetherWindow + 0.1);
-            Assert.IsNull(r.Current, "a press waiting for its partner is dropped on switch");
+            Walk(0.5);
+            Assert.IsNull(r.Current, "holding does nothing in Alternating");
             Assert.NotNull(Press(P2, W), "Alternating again: anyone may start");
-        }
-
-        [Test]
-        public void TogetherSamePlayerTwiceIsNotAPair()
-        {
-            r.Mode = StepMode.Together;
-            r.SubmitStep(P1, W, ++seq, now);
-            r.SubmitStep(P1, W, ++seq, now + 0.05);
-            Assert.IsNull(r.Current);
-            Assert.AreEqual(0, r.AcceptedCount);
         }
     }
 }

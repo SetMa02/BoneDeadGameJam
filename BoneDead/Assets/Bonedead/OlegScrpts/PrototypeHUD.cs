@@ -57,7 +57,7 @@ namespace Bonedead
             GUILayout.Label("Walk mode" + (canChange ? "" : " (host decides)"));
             GUI.enabled = canChange;
             bool now = GUILayout.Toggle(simple, simple
-                ? " SIMPLE: both press the same W/S together"
+                ? " SIMPLE: walk while both HOLD the same W/S"
                 : " ORIGINAL: take turns P1, P2, P1...");
             GUI.enabled = true;
             if (now != simple) session.SetSimpleWalk(now);
@@ -87,7 +87,7 @@ namespace Bonedead
             if (hud.SessionActive)
             {
                 if (hud.TogetherMode)
-                    GUILayout.Label("Step: press W/S TOGETHER with partner");
+                    GUILayout.Label("Step: HOLD W/S together with partner");
                 else
                 {
                     string next = hud.Expected == Side.None ? "Either" : hud.Expected == Side.Left ? "Left" : "Right";

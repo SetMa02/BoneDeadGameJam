@@ -4,7 +4,7 @@ namespace Bonedead
 {
     public enum Side : byte { None = 0, Left = 1, Right = 2 }
 
-    public enum StepDirection : byte { Forward = 1, Backward = 2 }
+    public enum StepDirection : byte { None = 0, Forward = 1, Backward = 2 }
 
     /// A step accepted by the resolver; the motor consumes its distance.
     public sealed class Step
@@ -37,6 +37,9 @@ namespace Bonedead
         StepDirection lastDirection;
         float lastMultiplier = 1f;
         bool leftTurnHeld, rightTurnHeld;
+        StepDirection leftStepHeld, rightStepHeld;
+        double lastTickTime;
+        double heldBlockedUntil = double.NegativeInfinity;
         bool active;
 
         StepMode mode;
@@ -95,7 +98,7 @@ namespace Bonedead
             if (!active) return Reject(side, "Session not active");
             if (TurnConflict) return Reject(side, "Turn conflict");
             var command = new Command { Side = side, Direction = direction, Time = now, Seq = seq };
-            if (mode == StepMode.Together) return SubmitTogether(command);
+            if (mode == StepMode.Together) return false; // simple walk listens to held keys, not presses
 
             for (int i = 0; i < arbitration.Count; i++)
             {
@@ -111,37 +114,35 @@ namespace Bonedead
             return true;
         }
 
-        // Together mode: a press waits for the partner's press; same key -> one step, opposite -> Stall.
-        bool SubmitTogether(Command command)
+        /// Simple walk: which W/S key each player is holding (None = neither or both).
+        /// Stored even before the session starts, so a key held while waiting still counts.
+        public void SetStepHeld(Side side, StepDirection held, int seq, double now)
         {
-            for (int i = 0; i < arbitration.Count; i++)
-            {
-                var other = arbitration[i];
-                if (other.Side == command.Side || command.Time - other.Time > config.TogetherWindow) continue;
-                if (other.Direction != command.Direction)
-                {
-                    Stall(command.Time, "Stall: opposite steps");
-                    return false;
-                }
-                arbitration.RemoveAt(i);
-                if (Current != null && buffered.Count >= config.MaxPendingSteps) return Reject(command.Side, "Step buffer full");
-                Accept(command);
-                return true;
-            }
-            arbitration.RemoveAll(c => c.Side == command.Side); // a newer press replaces the same player's older one
-            arbitration.Add(command);
-            return true;
+            if (!AcceptSeq(side, seq)) return;
+            bool wasOpposite = HeldOpposite;
+            if (side == Side.Left) leftStepHeld = held;
+            else if (side == Side.Right) rightStepHeld = held;
+            if (mode == StepMode.Together && active && HeldOpposite && !wasOpposite) Stall(now, "Stall: opposite keys held");
         }
 
-        // Together mode: a press nobody joined in time is dropped.
-        void ExpireLonePresses(double now)
+        bool HeldOpposite => leftStepHeld != StepDirection.None && rightStepHeld != StepDirection.None && leftStepHeld != rightStepHeld;
+
+        /// Direction both players hold, or None.
+        public StepDirection HeldTogether => leftStepHeld == rightStepHeld ? leftStepHeld : StepDirection.None;
+
+        // Simple walk: while both hold the same key, steps follow each other with no gap (and the
+        // cadence chain speeds them up); the moment they stop holding the same key, the body stops.
+        void UpdateHeldWalk()
         {
-            for (int i = arbitration.Count - 1; i >= 0; i--)
+            var dir = active && !TurnConflict ? HeldTogether : StepDirection.None;
+            if (dir == StepDirection.None)
             {
-                if (now - arbitration[i].Time <= config.TogetherWindow) continue;
-                Reject(arbitration[i].Side, "Partner did not press");
-                arbitration.RemoveAt(i);
+                Current = null;
+                buffered.Clear();
+                return;
             }
+            if (Current != null && Current.Direction != dir) Current = null;
+            if (Current == null && lastTickTime >= heldBlockedUntil) Accept(new Command { Side = Side.None, Direction = dir, Time = lastTickTime, Seq = LastAcceptedSeq });
         }
 
         public void SetTurnHeld(Side side, bool held, int seq, double now)
@@ -162,7 +163,8 @@ namespace Bonedead
         /// Resolves commands whose conflict window has closed and updates turning.
         public void Tick(double now, float deltaTime)
         {
-            if (mode == StepMode.Together) ExpireLonePresses(now);
+            lastTickTime = now;
+            if (mode == StepMode.Together) UpdateHeldWalk();
             else ResolveRipeCommands(now);
             UpdateTurn(deltaTime);
         }
@@ -182,6 +184,10 @@ namespace Bonedead
             else if (Current.Remaining > 1e-4f) return;
 
             Current = buffered.Count > 0 ? buffered.Dequeue() : null;
+            // Next held step starts in the same frame (no hitch); against a wall, retry a bit later instead of every frame.
+            if (mode != StepMode.Together) return;
+            if (blocked) heldBlockedUntil = lastTickTime + config.BaseStepDuration;
+            else UpdateHeldWalk();
         }
 
         void ResolveRipeCommands(double now)
