@@ -4,23 +4,32 @@ using UnityEngine;
 
 namespace Bonedead
 {
-    /// Scene marker: every session the server spawns a fresh zombie here (and removes the rest when the session ends).
+    /// Scene marker: every session the server spawns a fresh enemy here - a zombie, or a harpy (put those only
+    /// in big rooms: it flies and dives from afar) - and removes them all when the session ends.
     public class ZombieSpawnPoint : MonoBehaviour
     {
-        public ZombieAI Prefab;
+        public Enemy Prefab;
 
         public static void SpawnAll()
         {
-            ZombieAI prefab = null;
+            ZombieAI zombie = null;
+            HarpyAI harpy = null;
             foreach (var point in FindObjectsByType<ZombieSpawnPoint>())
                 if (point.Prefab != null)
                 {
-                    prefab = point.Prefab;
-                    Instantiate(prefab, point.transform.position, point.transform.rotation).NetworkObject.Spawn(true);
+                    if (point.Prefab is ZombieAI z) zombie = z;
+                    if (point.Prefab is HarpyAI h) harpy = h;
+                    Instantiate(point.Prefab, point.transform.position, point.transform.rotation).NetworkObject.Spawn(true);
                 }
-            // Test aid: "-zombieAt 0,3.5" adds a zombie at x,z (on the floor) for scripted fights.
+            // Test aids: "-zombieAt 0,3.5" / "-harpyAt 0,6" add one at x,z (on the floor) for scripted fights.
+            SpawnAtArg("-zombieAt", zombie);
+            SpawnAtArg("-harpyAt", harpy);
+        }
+
+        static void SpawnAtArg(string flag, Enemy prefab)
+        {
             var args = System.Environment.GetCommandLineArgs();
-            int i = System.Array.IndexOf(args, "-zombieAt");
+            int i = System.Array.IndexOf(args, flag);
             if (prefab == null || i < 0 || i + 1 >= args.Length) return;
             var xz = args[i + 1].Split(',');
             var inv = System.Globalization.CultureInfo.InvariantCulture;
@@ -31,8 +40,8 @@ namespace Bonedead
 
         public static void DespawnAll()
         {
-            foreach (var zombie in new List<ZombieAI>(ZombieAI.All))
-                if (zombie.IsSpawned) zombie.NetworkObject.Despawn(true);
+            foreach (var enemy in new List<Enemy>(Enemy.All))
+                if (enemy.IsSpawned) enemy.NetworkObject.Despawn(true);
         }
 
         void OnDrawGizmos()

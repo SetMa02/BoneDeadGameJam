@@ -2571,8 +2571,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.ZombieAI
   ShowTopMostFoldoutHeaderGroup: 1
-  config: {fileID: 11400000, guid: 92e18cfacf8ed46468516e7bbad88e91, type: 2}
   hitPoint: {fileID: 5537171067553683812}
+  config: {fileID: 11400000, guid: 92e18cfacf8ed46468516e7bbad88e91, type: 2}
 --- !u!114 &2948693406685488388
 MonoBehaviour:
   m_ObjectHideFlags: 0

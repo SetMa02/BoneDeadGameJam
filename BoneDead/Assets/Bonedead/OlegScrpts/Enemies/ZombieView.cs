@@ -49,9 +49,12 @@ namespace Bonedead
 
         /// Silhouette while Idle (has not noticed the chimera), fully visible from aggro on; eases over `time`.
         /// A negative `current` (just spawned / joined) snaps straight to the state's look.
-        public static float Reveal(float current, ZombieState state, float dt, float time)
+        public static float Reveal(float current, ZombieState state, float dt, float time) =>
+            Reveal(current, state == ZombieState.Idle, dt, time);
+
+        public static float Reveal(float current, bool silhouette, float dt, float time)
         {
-            float target = state == ZombieState.Idle ? 0f : 1f;
+            float target = silhouette ? 0f : 1f;
             if (current < 0f || time <= 0f) return target;
             return Mathf.MoveTowards(current, target, dt / time);
         }

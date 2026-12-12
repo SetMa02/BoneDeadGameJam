@@ -40,7 +40,8 @@ namespace Bonedead.EditorTools
             var fireballPrefab = CreateFireballPrefab();
             var bodyPrefab = CreateBodyPrefab(config, inventoryConfig, worldItemPrefab, fireballPrefab);
             var zombiePrefab = CreateZombiePrefab(CreateZombieConfig(config));
-            CreateScene(bodyPrefab, zombiePrefab, mats);
+            var harpyPrefab = CreateHarpyPrefab(CreateHarpyConfig());
+            CreateScene(bodyPrefab, zombiePrefab, harpyPrefab, mats);
             ConfigurePlayer();
             AssetDatabase.SaveAssets();
             Debug.Log($"[Bonedead] Prototype rebuilt. Body prefab hash {bodyPrefab.GetComponent<NetworkObject>().PrefabIdHash}");
@@ -455,6 +456,55 @@ namespace Bonedead.EditorTools
             return prefab.GetComponent<ZombieAI>();
         }
 
+        const string HarpyArtFolder = "Assets/Bonedead/Art/Harpy";
+
+        static HarpyConfig CreateHarpyConfig()
+        {
+            Directory.CreateDirectory(EnemiesFolder);
+            var c = LoadOrCreate<HarpyConfig>($"{EnemiesFolder}/HarpyConfig.asset");
+            // About 1.7 m tall in the world, pivot at the feet.
+            if (c.Picture == null) c.Picture = ImportSprite($"{HarpyArtFolder}/Harpy_Idle1.png", 1400f / 1.7f, new Vector2(0.5f, 0f));
+            EditorUtility.SetDirty(c);
+            return c;
+        }
+
+        /// Server-simulated flyer: CharacterController (no gravity, walls still stop it) + HarpyAI,
+        /// NetworkTransform (position only), a billboard picture.
+        static HarpyAI CreateHarpyPrefab(HarpyConfig config)
+        {
+            var go = new GameObject("Harpy");
+            var cc = go.AddComponent<CharacterController>();
+            cc.height = 1.3f;
+            cc.radius = 0.4f;
+            cc.center = new Vector3(0f, 0.75f, 0f);
+            cc.skinWidth = 0.04f;
+            cc.minMoveDistance = 0f;
+            cc.excludeLayers = 1 << 2; // flies through dropped items
+            go.AddComponent<NetworkObject>();
+            var nt = go.AddComponent<NetworkTransform>();
+            nt.AuthorityMode = NetworkTransform.AuthorityModes.Server;
+            nt.SyncRotAngleX = nt.SyncRotAngleY = nt.SyncRotAngleZ = false;
+            nt.SyncScaleX = nt.SyncScaleY = nt.SyncScaleZ = false;
+            nt.Interpolate = true;
+
+            var hitPoint = new GameObject("HitPoint").transform;
+            hitPoint.SetParent(go.transform, false);
+            hitPoint.localPosition = new Vector3(0f, 0.95f, 0f);
+
+            var picture = new GameObject("Picture").AddComponent<SpriteRenderer>();
+            picture.transform.SetParent(go.transform, false);
+            picture.sharedMaterial = SpriteUnlitMaterial();
+            picture.sprite = config.Picture;
+
+            var ai = go.AddComponent<HarpyAI>();
+            SetRefs(ai, ("config", config), ("hitPoint", hitPoint));
+            SetRefs(go.AddComponent<HarpyView>(), ("ai", ai), ("picture", picture));
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{EnemiesFolder}/Harpy.prefab");
+            Object.DestroyImmediate(go);
+            RegisterNetworkPrefab(prefab);
+            return prefab.GetComponent<HarpyAI>();
+        }
+
         // Soft round dot for the ash, drawn with the unlit sprite shader (alpha blended, vertex colour).
         static Material AshMaterial()
         {
@@ -514,7 +564,7 @@ namespace Bonedead.EditorTools
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
-        static void CreateScene(SharedBody bodyPrefab, ZombieAI zombiePrefab, Materials mats)
+        static void CreateScene(SharedBody bodyPrefab, ZombieAI zombiePrefab, HarpyAI harpyPrefab, Materials mats)
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             // Load after NewScene: it unloads unreferenced assets, which would leave a dead reference.
@@ -522,7 +572,7 @@ namespace Bonedead.EditorTools
 
             BuildLevel(mats);
             PlaceItems();
-            PlaceZombies(zombiePrefab);
+            PlaceZombies(zombiePrefab, harpyPrefab);
             var spawn = new GameObject("SpawnPoint").transform;
             spawn.SetPositionAndRotation(new Vector3(0f, 0.05f, -2f), Quaternion.identity);
 
@@ -696,17 +746,20 @@ namespace Bonedead.EditorTools
             return AssetDatabase.LoadAssetAtPath<Sprite>(path);
         }
 
-        /// Test zombies: one in the corridor just past detection range from the spawn (walk ~2 m forward and it comes,
-        /// over the stairs), one in the end room.
-        static void PlaceZombies(ZombieAI prefab)
+        /// Test enemies: a zombie in the corridor (walk forward and it comes, over the stairs), one in the end room,
+        /// and a harpy in the end room - harpies only go in big rooms, where they have room to circle and dive.
+        static void PlaceZombies(ZombieAI prefab, HarpyAI harpy)
         {
             var root = new GameObject("Enemies").transform;
-            foreach (var (name, pos) in new[] { ("ZombieSpawn_Corridor", new Vector3(0f, 0.05f, 11.5f)), ("ZombieSpawn_EndRoom", new Vector3(20f, 0.05f, 24f)) })
+            foreach (var (name, pos, enemy) in new (string, Vector3, Enemy)[] {
+                         ("ZombieSpawn_Corridor", new Vector3(0f, 0.05f, 11.5f), prefab),
+                         ("ZombieSpawn_EndRoom", new Vector3(20f, 0.05f, 24f), prefab),
+                         ("HarpySpawn_EndRoom", new Vector3(18f, 0.05f, 25f), harpy) })
             {
                 var point = new GameObject(name).AddComponent<ZombieSpawnPoint>();
                 point.transform.SetParent(root, false);
                 point.transform.position = pos;
-                point.Prefab = prefab;
+                point.Prefab = enemy;
             }
         }
 
@@ -861,6 +914,8 @@ namespace Bonedead.EditorTools
                 FeelCue.ComboFail => "error",
                 FeelCue.ComboDone => "confirm",
                 FeelCue.ZombieWindup => "",  // growls: matched below
+                FeelCue.HarpyIdle => "harpy", // harpy1..3, not HarpyDive (excluded below)
+                FeelCue.HarpyDive => "HarpyDive",
                 _ => null,
             };
             if (prefix == null || !Directory.Exists(SfxFolder)) return new AudioClip[0];
@@ -870,6 +925,7 @@ namespace Bonedead.EditorTools
                 string name = Path.GetFileName(file);
                 if (name.EndsWith(".meta")) continue;
                 bool match = prefix.Length > 0 ? name.StartsWith(prefix, System.StringComparison.OrdinalIgnoreCase) : name.Contains("zombie-growl");
+                if (cue == FeelCue.HarpyIdle && name.Contains("Dive")) match = false;
                 var clip = match ? AssetDatabase.LoadAssetAtPath<AudioClip>($"{SfxFolder}/{name}") : null;
                 if (clip != null) clips.Add(clip);
             }

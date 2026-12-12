@@ -270,18 +270,18 @@ namespace Bonedead
             if (sword == null) return;
 
             Vector3 head = body.Head.position, forward = Vector3.ProjectOnPlane(body.Head.forward, Vector3.up);
-            ZombieAI target = null;
+            Enemy target = null;
             float best = float.MaxValue;
-            foreach (var zombie in ZombieAI.All)
+            foreach (var enemy in Enemy.All)
             {
-                if (!zombie.Alive) continue;
-                Vector3 to = zombie.HitPoint - head;
+                if (!enemy.Alive) continue;
+                Vector3 to = enemy.HitPoint - head;
                 float distance = to.magnitude;
                 if (distance > sword.Reach || distance >= best) continue;
                 if (Vector3.Angle(forward, Vector3.ProjectOnPlane(to, Vector3.up)) > sword.ConeAngle) continue;
-                if (ZombieAttack.Reach(head, zombie.HitPoint, sword.Reach, config.ObstacleLayers, bodyCollider, zombie.Body) != null) continue;
+                if (ZombieAttack.Reach(head, enemy.HitPoint, sword.Reach, config.ObstacleLayers, bodyCollider, enemy.Body) != null) continue;
                 best = distance;
-                target = zombie;
+                target = enemy;
             }
             if (target != null)
             {

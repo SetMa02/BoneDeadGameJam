@@ -30,13 +30,9 @@ namespace Bonedead
     /// Server-run zombie: ZombieBrain decides, BodyMotor walks (gravity, stairs, walls - the same motor as
     /// the chimera), the blow is checked once from the visible palm. Clients only draw (ZombieView).
     [RequireComponent(typeof(CharacterController))]
-    public class ZombieAI : NetworkBehaviour
+    public class ZombieAI : Enemy
     {
-        public static readonly List<ZombieAI> All = new List<ZombieAI>();
-
         [SerializeField] ZombieConfig config;
-        [Tooltip("Where swords aim at (chest height).")]
-        [SerializeField] Transform hitPoint;
 
         public readonly NetworkVariable<ZombieNetState> Net = new NetworkVariable<ZombieNetState>();
 
@@ -46,16 +42,15 @@ namespace Bonedead
         static readonly RaycastHit[] hits = new RaycastHit[16];
 
         public ZombieConfig Config => config;
-        public bool Alive => Net.Value.State != ZombieState.Death;
-        public Vector3 HitPoint => hitPoint.position;
-        public Collider Body => controller;
+        public override bool Alive => Net.Value.State != ZombieState.Death;
+        public override Collider Body => controller;
         double Now => NetworkManager.ServerTime.Time;
 
         void Awake() => controller = GetComponent<CharacterController>();
 
         public override void OnNetworkSpawn()
         {
-            All.Add(this);
+            base.OnNetworkSpawn();
             controller.enabled = IsServer; // clients follow NetworkTransform
             if (!IsServer) return;
             brain = new ZombieBrain(config, (int)NetworkObjectId * 7919 + Environment.TickCount);
@@ -65,12 +60,12 @@ namespace Bonedead
 
         public override void OnNetworkDespawn()
         {
-            All.Remove(this);
+            base.OnNetworkDespawn();
             GetComponent<ZombieView>().DetachParticles();
         }
 
         /// Server: a sword hit. Returns true if it killed the zombie.
-        public bool TakeDamage(float damage, string source)
+        public override bool TakeDamage(float damage, string source)
         {
             if (!IsServer || !brain.Alive) return false;
             bool died = brain.TakeDamage(damage, Now);
@@ -184,8 +179,6 @@ namespace Bonedead
             Net.Value = state;
         }
 
-        static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
-        static string Fmt(Vector3 v) => string.Format(System.Globalization.CultureInfo.InvariantCulture, "({0:F2}, {1:F2}, {2:F2})", v.x, v.y, v.z);
     }
 
     /// Server checks for a zombie blow (pure physics queries, unit tested).

@@ -227,8 +227,11 @@ namespace Bonedead
                 nextPositionLog = Time.time + 0.5f;
                 var p = transform.position;
                 Debug.Log($"[Bonedead] Pos {who} {p.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)} yaw {transform.eulerAngles.y:0.0}");
-                foreach (var zombie in ZombieAI.All)
-                    Debug.Log($"[Bonedead] Zombie {who} {zombie.NetworkObjectId} {zombie.Net.Value.State} at {zombie.transform.position.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)}");
+                foreach (var enemy in Enemy.All)
+                {
+                    string state = enemy is ZombieAI z ? z.Net.Value.State.ToString() : enemy is HarpyAI h ? h.Net.Value.State.ToString() : "?";
+                    Debug.Log($"[Bonedead] {(enemy is HarpyAI ? "Harpy" : "Zombie")} {who} {enemy.NetworkObjectId} {state} at {enemy.transform.position.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)}");
+                }
             }
             if (Time.time >= nextItemLog)
             {

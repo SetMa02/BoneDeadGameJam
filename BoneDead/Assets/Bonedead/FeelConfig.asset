@@ -204,6 +204,22 @@ MonoBehaviour:
     PitchJitter: 0.08
     AtListener: 1
     CutPrevious: 1
+  - Cue: 18
+    Clips:
+    - {fileID: 8300000, guid: 4e71a7c302e015e46b59a24173b7de64, type: 3}
+    - {fileID: 8300000, guid: 5018901c5b3f76d419c321e224f1e283, type: 3}
+    - {fileID: 8300000, guid: 582b3e65a9722e04da72b02df214d458, type: 3}
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 0
+    CutPrevious: 1
+  - Cue: 19
+    Clips:
+    - {fileID: 8300000, guid: 786194137cbbe0445a85c947a3740a74, type: 3}
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 0
+    CutPrevious: 1
   HealthDamageCurve:
     serializedVersion: 2
     m_Curve:
