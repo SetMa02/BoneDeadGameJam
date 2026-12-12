@@ -6,8 +6,8 @@ namespace Bonedead
     [CreateAssetMenu(menuName = "Bonedead/Inventory Config")]
     public class InventoryConfig : ScriptableObject
     {
-        [Tooltip("Shared backpack slots (the two hands are extra).")]
-        [Min(1)] public int BackpackSize = 6;
+        [Tooltip("Pockets per player (P1 and P2 each get this many; every player may use all of them). The two weapon slots are extra.")]
+        [Min(1)] public int PocketsPerPlayer = 2;
         [Tooltip("Max distance from the head to an item that can be picked up.")]
         public float PickupDistance = 2.5f;
         [Tooltip("Half-angle of the aim cone (degrees) used to pick the item the chimera looks at.")]

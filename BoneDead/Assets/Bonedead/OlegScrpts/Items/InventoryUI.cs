@@ -2,36 +2,55 @@ using UnityEngine;
 
 namespace Bonedead
 {
-    /// Local IMGUI inventory window (Tab) and the "E - Pick up" prompt. Purely a view + request sender:
-    /// it reads the server-published slots every frame, so the partner's changes show up at once.
-    /// Selection remembers the item instance, not the slot, so a request never hits a different item.
+    /// Local inventory window (Tab) and the "E - Pick up" prompt, laid out like the reference:
+    /// P1 block top-left [weapon][pocket][pocket], P2 block top-right [pocket][pocket][weapon], drop slot after it.
+    /// Click an item to take it, click a slot to put it there (swap if occupied); right-click cancels.
+    /// The window is only a view + request sender: it reads the server's slots every frame, so the
+    /// partner's changes show at once, and a rejected request leaves the item where it was.
     public class InventoryUI : MonoBehaviour
     {
+        const int DropTarget = -2;
+
         [SerializeField] LocalInputReader input;
 
+        int selectedSlot = -1;
         uint selectedId;
-        GUIStyle prompt;
+        GUIStyle prompt, small, center;
+        Texture2D white;
+
+        static readonly Color SlotFill = new Color(0.55f, 0.55f, 0.55f), SlotDark = new Color(0.22f, 0.22f, 0.22f),
+            SlotLight = new Color(0.85f, 0.85f, 0.85f), Gold = new Color(1f, 0.8f, 0.2f), Valid = new Color(0.3f, 0.95f, 0.35f),
+            Invalid = new Color(0.9f, 0.2f, 0.2f), Locked = new Color(0.35f, 0.1f, 0.1f, 0.6f);
 
         void OnGUI()
         {
             var inventory = InventoryNetwork.Instance;
             var body = SharedBody.Instance;
-            if (inventory == null || !inventory.IsSpawned || body == null || !body.Hud.Value.SessionActive)
+            if (inventory == null || !inventory.IsSpawned || body == null || !body.Hud.Value.SessionActive || inventory.Slots.Count == 0)
             {
-                selectedId = 0;
+                selectedSlot = -1;
                 return;
             }
+            EnsureStyles();
             if (input.InventoryOpen) DrawWindow(inventory);
             else
             {
-                selectedId = 0;
+                selectedSlot = -1;
                 DrawPrompt(inventory);
             }
         }
 
+        void EnsureStyles()
+        {
+            if (white != null) return;
+            white = Texture2D.whiteTexture;
+            prompt = new GUIStyle(GUI.skin.label) { fontSize = 22, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            small = new GUIStyle(GUI.skin.label) { fontSize = 13, alignment = TextAnchor.UpperCenter, fontStyle = FontStyle.Bold, wordWrap = true };
+            center = new GUIStyle(GUI.skin.label) { fontSize = 15, alignment = TextAnchor.UpperCenter, wordWrap = true };
+        }
+
         void DrawPrompt(InventoryNetwork inventory)
         {
-            prompt ??= new GUIStyle(GUI.skin.label) { fontSize = 22, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
             var target = inventory.FindAimTarget();
             float y = Screen.height * 0.58f;
             if (target != null) GUI.Label(new Rect(0, y, Screen.width, 34), $"E — Pick up {target.DisplayName}", prompt);
@@ -42,86 +61,159 @@ namespace Bonedead
         void DrawWindow(InventoryNetwork inventory)
         {
             var mine = SessionController.Instance.LocalSide;
-            if (!IsSelectable(inventory, mine, selectedId)) selectedId = 0; // the item moved away (e.g. partner took it)
-            var area = new Rect(Screen.width / 2f - 300f, Screen.height / 2f - 230f, 600f, 460f);
-            GUILayout.BeginArea(area, GUI.skin.box);
-            GUILayout.Label("INVENTORY (shared backpack)   Tab / Esc: close");
+            var e = Event.current;
+            if (e.type == EventType.MouseDown && e.button == 1) { selectedSlot = -1; e.Use(); } // right-click: put it back
 
-            // Hands: own hand selectable (for Unequip), partner's hand view only.
-            GUILayout.BeginHorizontal();
-            HandBox(inventory, Side.Left, mine);
-            HandBox(inventory, Side.Right, mine);
-            GUILayout.EndHorizontal();
+            // The selected item left its slot (partner moved it, or the server answered): drop the selection.
+            if (selectedSlot >= 0 && inventory.SlotItem(selectedSlot).Id != selectedId) selectedSlot = -1;
 
-            GUILayout.Label("Backpack");
-            int columns = 3;
-            int selectedSlot = -1;
-            for (int i = 0; i < inventory.BackpackSize; i++)
+            float k = Screen.height / 720f;
+            float size = 72f * k, gap = 4f * k, blockGap = 34f * k;
+            float top = Screen.height * 0.2f;
+            int n = inventory.PocketsPerPlayer;
+
+            // P1: [weapon] gap [pocket][pocket]
+            float x = Screen.width * 0.215f;
+            Label(new Rect(x, top - 26f * k, 3 * size, 22f * k), mine == Side.Left ? "P1 - LEFT (you)" : "P1 - LEFT", mine == Side.Left ? Gold : Color.white);
+            SlotAt(inventory, mine, Inventory.LeftWeapon, new Rect(x, top, size, size));
+            x += size + blockGap;
+            for (int i = 0; i < n; i++, x += size + gap) SlotAt(inventory, mine, inventory.Pocket(Side.Left, i), new Rect(x, top, size, size));
+
+            // P2: [pocket][pocket] gap [weapon], then the drop slot
+            float right = Screen.width * 0.785f;
+            x = right - (n * size + (n - 1) * gap) - blockGap - size;
+            Label(new Rect(x, top - 26f * k, right - x, 22f * k), mine == Side.Right ? "P2 - RIGHT (you)" : "P2 - RIGHT", mine == Side.Right ? Gold : Color.white);
+            for (int i = 0; i < n; i++, x += size + gap) SlotAt(inventory, mine, inventory.Pocket(Side.Right, i), new Rect(x, top, size, size));
+            x += blockGap - gap;
+            SlotAt(inventory, mine, Inventory.RightWeapon, new Rect(x, top, size, size));
+            DropSlot(inventory, mine, new Rect(right + blockGap * 1.5f, top, size, size));
+
+            // Middle panel: what is selected, how it works, the server's last answer.
+            var panel = new Rect(Screen.width * 0.31f, top + size + 34f * k, Screen.width * 0.38f, 120f * k);
+            Fill(panel, new Color(0f, 0f, 0f, 0.55f));
+            var selected = selectedSlot >= 0 ? inventory.SlotItem(selectedSlot) : ItemInstance.None;
+            string text = selectedSlot >= 0
+                ? $"Holding: {inventory.Def(selected)?.DisplayName} #{selected.Id} (from {inventory.SlotName(selectedSlot)})\nClick a green slot to put it there (occupied = swap). Right-click: cancel."
+                : "Click an item to take it. All 4 pockets are shared; only YOUR weapon slot can change.\nTab / Esc: close. W/S and turning still work.";
+            if (Time.unscaledTime - inventory.LastMessageTime < 4f) text += "\n" + inventory.LastMessage;
+            GUI.Label(new Rect(panel.x + 8, panel.y + 6, panel.width - 16, panel.height - 12), text, center);
+
+            // The taken item follows the cursor.
+            if (selectedSlot >= 0 && inventory.Def(selected)?.Icon is Sprite held)
             {
-                if (i % columns == 0) GUILayout.BeginHorizontal();
-                var item = inventory.BackpackSlot(i);
-                if (!item.IsEmpty && item.Id == selectedId) selectedSlot = i;
-                if (SlotButton(inventory, item, item.Id == selectedId && !item.IsEmpty, "(empty)", 70) && !item.IsEmpty)
-                    selectedId = item.Id;
-                if (i % columns == columns - 1 || i == inventory.BackpackSize - 1) GUILayout.EndHorizontal();
+                var old = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, 0.8f);
+                GUI.DrawTexture(new Rect(e.mousePosition.x - size * 0.35f, e.mousePosition.y - size * 0.35f, size * 0.7f, size * 0.7f), held.texture, ScaleMode.ScaleToFit);
+                GUI.color = old;
+            }
+        }
+
+        void SlotAt(InventoryNetwork inventory, Side mine, int slot, Rect r)
+        {
+            var item = inventory.SlotItem(slot);
+            bool weapon = Inventory.IsWeaponSlot(slot);
+            bool partnersWeapon = weapon && !Inventory.CanUse(mine, slot);
+            bool isSource = slot == selectedSlot;
+
+            DrawSlot(r);
+            var def = inventory.Def(item);
+            if (def != null && def.Icon != null)
+            {
+                var old = GUI.color;
+                if (isSource) GUI.color = new Color(1f, 1f, 1f, 0.3f); // it is "in the hand" now
+                GUI.DrawTexture(Inset(r, 8f), def.Icon.texture, ScaleMode.ScaleToFit);
+                GUI.color = old;
             }
 
-            var ownHand = inventory.HandItem(mine);
-            bool handSelected = !ownHand.IsEmpty && ownHand.Id == selectedId;
+            if (weapon)
+            {
+                Outline(r, partnersWeapon ? Invalid : Gold, 2f);
+                Label(new Rect(r.x - 40, r.yMax + 2, r.width + 80, 20), partnersWeapon ? "LOCKED" : "YOUR WEAPON", partnersWeapon ? Invalid : Gold);
+                if (partnersWeapon) Fill(r, Locked);
+            }
+            else Label(new Rect(r.x - 10, r.yMax + 2, r.width + 20, 20), "pocket", Color.white);
 
-            var selectedItem = selectedSlot >= 0 ? inventory.BackpackSlot(selectedSlot) : handSelected ? ownHand : ItemInstance.None;
-            GUILayout.Label("Selected: " + (selectedItem.IsEmpty ? "-" : $"{inventory.Def(selectedItem)?.DisplayName} #{selectedItem.Id}"));
+            if (selectedSlot >= 0 && !isSource)
+            {
+                bool ok = CanPlace(inventory, mine, selectedSlot, slot);
+                Outline(r, ok ? Valid : Invalid, 3f);
+                if (!ok) Fill(r, new Color(0.6f, 0f, 0f, 0.25f));
+            }
+            if (isSource) Outline(r, Color.yellow, 3f);
 
-            GUILayout.BeginHorizontal();
-            GUI.enabled = selectedSlot >= 0;
-            if (GUILayout.Button(ownHand.IsEmpty ? "Equip" : "Equip (swap)", GUILayout.Height(30)))
-                inventory.RequestEquip(selectedSlot, selectedId);
-            GUI.enabled = !ownHand.IsEmpty;
-            if (GUILayout.Button("Unequip", GUILayout.Height(30)))
-                inventory.RequestUnequip(ownHand.Id);
-            GUI.enabled = selectedSlot >= 0;
-            if (GUILayout.Button("Drop", GUILayout.Height(30)))
-                inventory.RequestDrop(selectedSlot, selectedId);
-            GUI.enabled = true;
-            if (GUILayout.Button("Close", GUILayout.Height(30))) input.SetInventoryOpen(false);
-            GUILayout.EndHorizontal();
-
-            if (Time.unscaledTime - inventory.LastMessageTime < 4f) GUILayout.Label(inventory.LastMessage);
-            GUILayout.EndArea();
+            if (!GUI.Button(r, GUIContent.none, GUIStyle.none)) return;
+            if (selectedSlot < 0)
+            {
+                if (!item.IsEmpty && Inventory.CanUse(mine, slot)) { selectedSlot = slot; selectedId = item.Id; }
+            }
+            else if (isSource) selectedSlot = -1;
+            else if (CanPlace(inventory, mine, selectedSlot, slot))
+            {
+                inventory.RequestMove(selectedSlot, slot, selectedId, item.Id);
+                selectedSlot = -1; // if the server says no, the item simply stays where it was
+            }
         }
 
-        static bool IsSelectable(InventoryNetwork inventory, Side mine, uint id)
+        void DropSlot(InventoryNetwork inventory, Side mine, Rect r)
         {
-            if (id == 0) return false;
-            if (inventory.HandItem(mine).Id == id) return true;
-            for (int i = 0; i < inventory.BackpackSize; i++) if (inventory.BackpackSlot(i).Id == id) return true;
-            return false;
+            DrawSlot(r);
+            Label(new Rect(r.x, r.y + r.height * 0.3f, r.width, 24), "DROP", Color.white);
+            Label(new Rect(r.x - 10, r.yMax + 2, r.width + 20, 20), "throw out", Color.white);
+            if (selectedSlot >= 0)
+            {
+                bool ok = !Inventory.IsWeaponSlot(selectedSlot);
+                Outline(r, ok ? Valid : Invalid, 3f);
+            }
+            if (!GUI.Button(r, GUIContent.none, GUIStyle.none) || selectedSlot < 0) return;
+            if (Inventory.IsWeaponSlot(selectedSlot)) return; // weapons go to a pocket first
+            inventory.RequestDrop(selectedSlot, selectedId);
+            selectedSlot = -1;
         }
 
-        void HandBox(InventoryNetwork inventory, Side side, Side mine)
+        /// Client-side mirror of the server rules, only for colouring targets; the server decides.
+        static bool CanPlace(InventoryNetwork inventory, Side mine, int from, int to)
         {
-            var item = inventory.HandItem(side);
-            GUILayout.BeginVertical(GUILayout.Width(290));
-            GUILayout.Label(side == Side.Left ? "Left Hand (P1)" : "Right Hand (P2)");
-            GUI.enabled = side == mine;
-            if (SlotButton(inventory, item, side == mine && !item.IsEmpty && item.Id == selectedId,
-                    side == mine ? "(empty hand)" : "(empty)", 70) && !item.IsEmpty)
-                selectedId = item.Id;
-            GUI.enabled = true;
-            if (side != mine) GUILayout.Label("partner's hand - view only");
-            GUILayout.EndVertical();
+            if (from == to || !Inventory.CanUse(mine, from) || !Inventory.CanUse(mine, to)) return false;
+            var moving = inventory.SlotItem(from);
+            var target = inventory.SlotItem(to);
+            if (Inventory.IsWeaponSlot(to) && !inventory.CanEquip(moving)) return false;
+            if (Inventory.IsWeaponSlot(from) && !target.IsEmpty && !inventory.CanEquip(target)) return false;
+            return true;
         }
 
-        static bool SlotButton(InventoryNetwork inventory, ItemInstance item, bool selected, string emptyText, float height)
+        // Grey bevelled slot like the reference.
+        void DrawSlot(Rect r)
         {
-            var def = inventory.Def(item);
-            var content = item.IsEmpty ? new GUIContent(emptyText)
-                : new GUIContent($" {def?.DisplayName ?? "?"} #{item.Id}", def != null && def.Icon != null ? def.Icon.texture : null);
+            Fill(r, SlotDark);
+            Fill(Inset(r, 2f), SlotLight);
+            Fill(new Rect(r.x + 4f, r.y + 4f, r.width - 6f, r.height - 6f), SlotDark);
+            Fill(Inset(r, 4f), SlotFill);
+        }
+
+        void Fill(Rect r, Color c)
+        {
             var old = GUI.color;
-            if (selected) GUI.color = Color.yellow;
-            bool clicked = GUILayout.Button(content, GUILayout.Height(height), GUILayout.MinWidth(180));
+            GUI.color = c;
+            GUI.DrawTexture(r, white);
             GUI.color = old;
-            return clicked;
         }
+
+        void Outline(Rect r, Color c, float w)
+        {
+            Fill(new Rect(r.x, r.y, r.width, w), c);
+            Fill(new Rect(r.x, r.yMax - w, r.width, w), c);
+            Fill(new Rect(r.x, r.y, w, r.height), c);
+            Fill(new Rect(r.xMax - w, r.y, w, r.height), c);
+        }
+
+        void Label(Rect r, string text, Color c)
+        {
+            var old = GUI.contentColor;
+            GUI.contentColor = c;
+            GUI.Label(r, text, small);
+            GUI.contentColor = old;
+        }
+
+        static Rect Inset(Rect r, float d) => new Rect(r.x + d, r.y + d, r.width - 2 * d, r.height - 2 * d);
     }
 }

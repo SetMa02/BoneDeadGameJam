@@ -7,139 +7,194 @@ namespace Bonedead.Tests
     {
         const Side P1 = Side.Left;
         const Side P2 = Side.Right;
+        const int W1 = Inventory.LeftWeapon, W2 = Inventory.RightWeapon;
 
         static readonly ItemInstance SwordA = new ItemInstance(1, 1), SwordB = new ItemInstance(2, 1);
         static readonly ItemInstance ShieldA = new ItemInstance(3, 2), ShieldB = new ItemInstance(4, 2);
+        static readonly ItemInstance Potion = new ItemInstance(9, 50); // def 50: not equippable
 
         Inventory inv;
+        int P1a, P1b, P2a, P2b;
+
+        static bool CanEquip(ItemInstance item) => item.Def == 1 || item.Def == 2;
 
         [SetUp]
-        public void SetUp() => inv = new Inventory(6);
-
-        int SlotOf(ItemInstance item) => System.Array.IndexOf(inv.Backpack, item);
-
-        void Fill(params ItemInstance[] items)
+        public void SetUp()
         {
-            foreach (var item in items) Assert.IsNull(inv.TryAdd(item));
+            inv = new Inventory(2);
+            P1a = inv.Pocket(P1, 0); P1b = inv.Pocket(P1, 1);
+            P2a = inv.Pocket(P2, 0); P2b = inv.Pocket(P2, 1);
+        }
+
+        string Move(Side side, int from, int to) => inv.Move(side, from, to, inv.Slots[from].Id, inv.Slots[to].Id, CanEquip);
+
+        [Test]
+        public void LayoutIsTwoWeaponsAndFourPockets()
+        {
+            Assert.AreEqual(6, inv.Slots.Length);
+            CollectionAssert.AreEquivalent(new[] { 2, 3, 4, 5 }, new[] { P1a, P1b, P2a, P2b });
         }
 
         [Test]
         public void CopiesOfOneDefinitionAreDistinct()
         {
-            Fill(SwordA, SwordB);
+            Assert.IsNull(inv.TryAdd(SwordA, P1));
+            Assert.IsNull(inv.TryAdd(SwordB, P1));
             Assert.AreEqual(2, inv.Count);
-            Assert.AreNotEqual(SwordA, SwordB);
-            Assert.AreEqual("Already in inventory", inv.TryAdd(SwordA), "one instance can't be in two places");
+            Assert.AreEqual("Already in inventory", inv.TryAdd(SwordA, P2), "one instance can't be in two places");
         }
 
         [Test]
-        public void TwoSwordsInTwoHands()
+        public void PickupPrefersOwnPocketsThenAnyAndStopsWhenFull()
         {
-            Fill(SwordA, SwordB);
-            Assert.IsNull(inv.Equip(P1, SlotOf(SwordA), SwordA.Id));
-            Assert.IsNull(inv.Equip(P2, SlotOf(SwordB), SwordB.Id));
-            Assert.AreEqual(SwordA, inv.Left);
-            Assert.AreEqual(SwordB, inv.Right);
-            Assert.AreEqual(2, inv.Count);
+            Assert.IsNull(inv.TryAdd(SwordA, P2));
+            Assert.AreEqual(SwordA, inv.Slots[P2a]);
+            inv.TryAdd(SwordB, P2); inv.TryAdd(ShieldA, P2);
+            Assert.AreEqual(ShieldA, inv.Slots[P1a], "own pockets full: partner's pocket");
+            inv.TryAdd(ShieldB, P2);
+            Assert.AreEqual("Pockets are full", inv.TryAdd(new ItemInstance(5, 1), P1));
+            Assert.AreEqual(4, inv.Count);
         }
 
         [Test]
-        public void SwordAndShieldEitherWay()
+        public void BothPlayersEquipTheirOwnWeapon()
         {
-            Fill(SwordA, ShieldA);
-            Assert.IsNull(inv.Equip(P1, SlotOf(ShieldA), ShieldA.Id));
-            Assert.IsNull(inv.Equip(P2, SlotOf(SwordA), SwordA.Id));
-            Assert.IsNull(inv.Unequip(P1, ShieldA.Id));
-            Assert.IsNull(inv.Unequip(P2, SwordA.Id));
-            Assert.IsNull(inv.Equip(P1, SlotOf(SwordA), SwordA.Id));
-            Assert.IsNull(inv.Equip(P2, SlotOf(ShieldA), ShieldA.Id));
+            inv.Slots[P1a] = SwordA; inv.Slots[P2a] = ShieldA;
+            Assert.IsNull(Move(P1, P1a, W1));
+            Assert.IsNull(Move(P2, P2a, W2));
             Assert.AreEqual(SwordA, inv.Left);
             Assert.AreEqual(ShieldA, inv.Right);
         }
 
         [Test]
-        public void SameInstanceEquippedOnlyOnce()
+        public void EquipFromPartnersPocket()
         {
-            Fill(SwordA);
-            int slot = SlotOf(SwordA);
-            Assert.IsNull(inv.Equip(P1, slot, SwordA.Id));
-            Assert.AreEqual("That item is no longer there", inv.Equip(P2, slot, SwordA.Id));
-            Assert.IsTrue(inv.Right.IsEmpty);
-            Assert.AreEqual(1, inv.Count);
+            inv.Slots[P1a] = SwordA;
+            Assert.IsNull(Move(P2, P1a, W2), "P2 takes the sword from P1's pocket");
+            Assert.AreEqual(SwordA, inv.Right);
+            Assert.IsTrue(inv.Slots[P1a].IsEmpty);
         }
 
         [Test]
-        public void StaleSlotDoesNotEquipAnotherItem()
+        public void AnyoneMovesAndSwapsBetweenAnyPockets()
         {
-            Fill(SwordA);
-            int slot = SlotOf(SwordA);
-            Assert.IsNull(inv.Equip(P1, slot, SwordA.Id)); // partner took it, slot now empty
-            Fill(ShieldA);                                  // ...and something else landed in that slot
-            Assert.AreEqual(slot, SlotOf(ShieldA));
-            Assert.AreEqual("That item is no longer there", inv.Equip(P2, slot, SwordA.Id));
-            Assert.IsTrue(inv.Right.IsEmpty);
+            inv.Slots[P1a] = SwordA; inv.Slots[P1b] = ShieldA;
+            Assert.IsNull(Move(P2, P1a, P1b), "P2 swaps two of P1's pockets");
+            Assert.AreEqual(ShieldA, inv.Slots[P1a]);
+            Assert.AreEqual(SwordA, inv.Slots[P1b]);
+            Assert.IsNull(Move(P1, P1b, P2b), "P1 moves into P2's empty pocket");
+            Assert.AreEqual(SwordA, inv.Slots[P2b]);
+            Assert.IsTrue(inv.Slots[P1b].IsEmpty);
         }
 
         [Test]
-        public void SwapWorksWithFullBackpack()
+        public void PartnersWeaponCannotBeTakenReplacedOrSwapped()
         {
-            Fill(SwordA, SwordB, ShieldA, ShieldB, new ItemInstance(5, 1), new ItemInstance(6, 2));
-            inv.Left = new ItemInstance(7, 1);
-            Assert.AreEqual(-1, inv.FreeSlot());
-            int slot = SlotOf(ShieldA);
-            Assert.IsNull(inv.Equip(P1, slot, ShieldA.Id));
-            Assert.AreEqual(ShieldA, inv.Left);
-            Assert.AreEqual(7u, inv.Backpack[slot].Id, "old item goes to the freed slot");
-            Assert.AreEqual(7, inv.Count);
-        }
-
-        [Test]
-        public void UnequipWithFullBackpackIsRejected()
-        {
-            Fill(SwordA, SwordB, ShieldA, ShieldB, new ItemInstance(5, 1), new ItemInstance(6, 2));
-            inv.Right = new ItemInstance(7, 1);
-            Assert.AreEqual("Inventory full", inv.Unequip(P2, 7));
-            Assert.AreEqual(7u, inv.Right.Id);
-            Assert.AreEqual(7, inv.Count);
-        }
-
-        [Test]
-        public void PickupIntoFullBackpackIsRejected()
-        {
-            Fill(SwordA, SwordB, ShieldA, ShieldB, new ItemInstance(5, 1), new ItemInstance(6, 2));
-            Assert.AreEqual("Inventory full", inv.TryAdd(new ItemInstance(8, 1)));
-            Assert.AreEqual(6, inv.Count);
-        }
-
-        [Test]
-        public void CannotTouchPartnersHandOrEmptyHand()
-        {
-            Fill(SwordA);
-            Assert.IsNull(inv.Equip(P1, SlotOf(SwordA), SwordA.Id));
-            // P2 can only name their own hand: the server never takes a hand number from the client.
-            Assert.AreEqual("Hand is empty", inv.Unequip(P2, SwordA.Id));
+            inv.Slots[W1] = SwordA; inv.Slots[P2a] = ShieldA;
+            const string locked = "That is your partner's weapon - view only";
+            Assert.AreEqual(locked, Move(P2, W1, P2b), "take");
+            Assert.AreEqual(locked, Move(P2, P2a, W1), "replace");
+            Assert.AreEqual(locked, Move(P2, W1, W2), "weapon to weapon");
+            Assert.AreEqual(locked, inv.CheckDrop(P2, W1, SwordA.Id), "drop");
             Assert.AreEqual(SwordA, inv.Left);
-            Assert.AreEqual("That item is no longer in your hand", inv.Unequip(P1, 99));
+            Assert.AreEqual(ShieldA, inv.Slots[P2a]);
         }
 
         [Test]
-        public void DropCheckDoesNotChangeStateUntilRemove()
+        public void OwnerPutsWeaponAwayThenPartnerMayTakeIt()
         {
-            Fill(SwordA);
-            int slot = SlotOf(SwordA);
-            Assert.IsNull(inv.CheckSlot(slot, SwordA.Id));
-            Assert.AreEqual(1, inv.Count, "a failed world spawn leaves the item in the backpack");
-            inv.Remove(slot);
-            Assert.AreEqual(0, inv.Count);
-            Assert.IsNull(inv.TryAdd(SwordA), "picked up again: same instance, no duplicate");
+            inv.Slots[W1] = SwordA;
+            Assert.IsNull(Move(P1, W1, P1a));
+            Assert.IsNull(Move(P2, P1a, W2));
+            Assert.AreEqual(SwordA, inv.Right);
+            Assert.IsTrue(inv.Left.IsEmpty);
+        }
+
+        [Test]
+        public void EquipSwapWorksWithAllPocketsFull()
+        {
+            inv.Slots[W1] = SwordA;
+            inv.Slots[P1a] = ShieldA; inv.Slots[P1b] = SwordB; inv.Slots[P2a] = ShieldB; inv.Slots[P2b] = Potion;
+            Assert.IsNull(Move(P1, P1a, W1));
+            Assert.AreEqual(ShieldA, inv.Left);
+            Assert.AreEqual(SwordA, inv.Slots[P1a], "old weapon goes to the source pocket");
+            Assert.AreEqual(5, inv.Count);
+        }
+
+        [Test]
+        public void UnequipIntoOccupiedPocketOnlySwapsEquippableItems()
+        {
+            inv.Slots[W2] = SwordA; inv.Slots[P2a] = Potion; inv.Slots[P2b] = ShieldA;
+            Assert.AreEqual("Can't swap: that item can't be equipped", Move(P2, W2, P2a));
+            Assert.AreEqual(SwordA, inv.Right);
+            Assert.IsNull(Move(P2, W2, P2b), "shield may be equipped: swap allowed");
+            Assert.AreEqual(ShieldA, inv.Right);
+            Assert.AreEqual(SwordA, inv.Slots[P2b]);
+        }
+
+        [Test]
+        public void NonEquippableItemCannotGoIntoWeaponSlot()
+        {
+            inv.Slots[P1a] = Potion;
+            Assert.AreEqual("This item can't be equipped", Move(P1, P1a, W1));
+            Assert.AreEqual(Potion, inv.Slots[P1a]);
+        }
+
+        [Test]
+        public void SameItemTakenTwiceOnlyFirstWins()
+        {
+            inv.Slots[P1a] = SwordA;
+            uint seenFrom = SwordA.Id, seenTarget = 0;
+            Assert.IsNull(inv.Move(P1, P1a, W1, seenFrom, seenTarget, CanEquip));
+            // P2 clicked at the same time, based on the same (now stale) view.
+            Assert.AreEqual("That slot has changed - try again", inv.Move(P2, P1a, W2, seenFrom, seenTarget, CanEquip));
+            Assert.AreEqual(SwordA, inv.Left);
+            Assert.IsTrue(inv.Right.IsEmpty);
             Assert.AreEqual(1, inv.Count);
+        }
+
+        [Test]
+        public void StaleTargetIsRejected()
+        {
+            inv.Slots[P1a] = SwordA; inv.Slots[P2a] = ShieldA;
+            // P2 expected P2a to be empty, but P1 just put a shield there.
+            Assert.AreEqual("That slot has changed - try again", inv.Move(P2, P1a, P2a, SwordA.Id, 0, CanEquip));
+            Assert.AreEqual(SwordA, inv.Slots[P1a]);
+            Assert.AreEqual(ShieldA, inv.Slots[P2a]);
+        }
+
+        [Test]
+        public void StaleSourceDoesNotMoveAnotherItem()
+        {
+            inv.Slots[P1a] = ShieldA; // P2 still thinks SwordA is there
+            Assert.AreEqual("That slot has changed - try again", inv.Move(P2, P1a, W2, SwordA.Id, 0, CanEquip));
+            Assert.IsTrue(inv.Right.IsEmpty);
+        }
+
+        [Test]
+        public void DropOnlyFromPocketsAndKeepsCountUntilRemove()
+        {
+            inv.Slots[W1] = SwordA; inv.Slots[P2a] = ShieldA;
+            Assert.AreEqual("Put the weapon in a pocket first", inv.CheckDrop(P1, W1, SwordA.Id));
+            Assert.IsNull(inv.CheckDrop(P1, P2a, ShieldA.Id), "any pocket");
+            Assert.AreEqual(2, inv.Count, "a failed world spawn leaves the item where it was");
+            inv.Remove(P2a);
+            Assert.IsNull(inv.TryAdd(ShieldA, P1), "picked up again: same instance, no duplicate");
+            Assert.AreEqual(2, inv.Count);
+        }
+
+        [Test]
+        public void EmptyOrSameSlotAndUnknownSideAreRejected()
+        {
+            Assert.AreEqual("That slot has changed - try again", inv.Move(P1, P1a, P1b, 0, 0, CanEquip));
+            Assert.AreEqual("Same slot", inv.Move(P1, P1a, P1a, 0, 0, CanEquip));
+            Assert.AreEqual("Not in this session", inv.Move(Side.None, P1a, P1b, 0, 0, CanEquip));
         }
 
         [Test]
         public void ClearGivesEmptyInventory()
         {
-            Fill(SwordA, ShieldA);
-            inv.Equip(P1, SlotOf(SwordA), SwordA.Id);
+            inv.Slots[W1] = SwordA; inv.Slots[P2b] = ShieldA;
             inv.Clear();
             Assert.AreEqual(0, inv.Count);
         }

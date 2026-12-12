@@ -5,20 +5,20 @@ using UnityEngine;
 namespace Bonedead
 {
     /// The chimera's shared inventory and what each hand does with its item. Lives on the shared body.
-    /// Only the server changes anything; clients send requests (pick up, equip, unequip, drop, use) and
+    /// Only the server changes anything; clients send requests (pick up, move/swap, drop, use) and
     /// the side is always taken from the real RPC sender (P1 = Left hand, P2 = Right hand).
+    /// Slots: [0] P1 weapon, [1] P2 weapon, then P1's pockets, then P2's pockets (see Inventory).
     /// Over the network go only instance ids + definition ids; sprites and assets are in every build.
     [RequireComponent(typeof(SharedBody))]
     public class InventoryNetwork : NetworkBehaviour
     {
-        public const int LeftIndex = 0, RightIndex = 1, BackpackStart = 2;
 
         public static InventoryNetwork Instance { get; private set; }
 
         [SerializeField] InventoryConfig config;
         [SerializeField] WorldItem worldItemPrefab;
 
-        /// [0] Left hand, [1] Right hand, [2..] backpack. One list, so a swap arrives as one update.
+        /// Same layout as Inventory.Slots. One list, so a swap arrives as one update.
         public readonly NetworkList<ItemInstance> Slots = new NetworkList<ItemInstance>();
         public readonly NetworkVariable<HandAction> LeftAction = new NetworkVariable<HandAction>();
         public readonly NetworkVariable<HandAction> RightAction = new NetworkVariable<HandAction>();
@@ -45,7 +45,7 @@ namespace Bonedead
         {
             Instance = this;
             if (!IsServer) return;
-            inventory = new Inventory(config.BackpackSize);
+            inventory = new Inventory(config.PocketsPerPlayer);
             nextInstanceId = 1;
             leftHand.SetItem(null);
             rightHand.SetItem(null);
@@ -64,9 +64,11 @@ namespace Bonedead
 
         // ---- Read side (every instance) ----
 
-        public int BackpackSize => Mathf.Max(0, Slots.Count - BackpackStart);
-        public ItemInstance BackpackSlot(int i) => Slots[BackpackStart + i];
-        public ItemInstance HandItem(Side side) => Slots.Count < BackpackStart ? ItemInstance.None : Slots[side == Side.Left ? LeftIndex : RightIndex];
+        public int PocketsPerPlayer => Mathf.Max(0, (Slots.Count - Inventory.FirstPocket) / 2);
+        public int Pocket(Side owner, int n) => Inventory.FirstPocket + (owner == Side.Right ? PocketsPerPlayer : 0) + n;
+        public ItemInstance SlotItem(int slot) => slot >= 0 && slot < Slots.Count ? Slots[slot] : ItemInstance.None;
+        public ItemInstance HandItem(Side side) => side == Side.None ? ItemInstance.None : SlotItem(Inventory.WeaponSlot(side));
+        public bool CanEquip(ItemInstance item) => Def(item) is ItemDefinition d && d.Equippable;
         public ItemDefinition Def(ItemInstance item) => config.Find(item.Def);
         public ItemDefinition HandDef(Side side) => Def(HandItem(side));
         public HandAction ActionOf(Side side) => side == Side.Left ? LeftAction.Value : RightAction.Value;
@@ -91,8 +93,8 @@ namespace Bonedead
 
         // ---- Requests (client -> server) ----
 
-        public void RequestEquip(int slot, uint expectedId) => EquipRpc(slot, expectedId);
-        public void RequestUnequip(uint expectedId) => UnequipRpc(expectedId);
+        /// Move the item in `from` to `to` (swap if `to` is occupied), naming what the player saw in both.
+        public void RequestMove(int from, int to, uint expectedFrom, uint expectedTo) => MoveRpc(from, to, expectedFrom, expectedTo);
         public void RequestDrop(int slot, uint expectedId) => DropRpc(slot, expectedId);
         public void RequestPickup(WorldItem item)
         {
@@ -102,29 +104,23 @@ namespace Bonedead
         public void SetBlockHeld(bool held) => BlockRpc(held);
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-        void EquipRpc(int slot, uint expectedId, RpcParams p = default)
+        void MoveRpc(int from, int to, uint expectedFrom, uint expectedTo, RpcParams p = default)
         {
             var side = Sender(p);
-            string error = Gate(side) ?? HandBusy(side) ?? inventory.Equip(side, slot, expectedId);
-            if (error == null) Machine(side).SetItem(Def(inventory.Hand(side)));
-            Finish(p, error, $"{side} hand equipped {Name(inventory.Hand(side))}");
-        }
-
-        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-        void UnequipRpc(uint expectedId, RpcParams p = default)
-        {
-            var side = Sender(p);
-            var held = side == Side.None ? ItemInstance.None : inventory.Hand(side);
-            string error = Gate(side) ?? HandBusy(side) ?? inventory.Unequip(side, expectedId);
-            if (error == null) Machine(side).SetItem(null);
-            Finish(p, error, $"{side} hand unequipped {Name(held)}");
+            var moving = inventory.IsValid(from) ? inventory.Slots[from] : ItemInstance.None;
+            // Touching your own weapon slot needs an idle hand: no swap mid-attack, during Recovery or a block.
+            bool weapon = Inventory.IsWeaponSlot(from) || Inventory.IsWeaponSlot(to);
+            string error = Gate(side) ?? (weapon && Inventory.CanUse(side, from) && Inventory.CanUse(side, to) ? HandBusy(side) : null)
+                           ?? inventory.Move(side, from, to, expectedFrom, expectedTo, CanEquip);
+            if (error == null && weapon) Machine(side).SetItem(Def(inventory.Hand(side))); // old behaviour (and hitbox) gone
+            Finish(p, error, $"Moved {Name(moving)}: {SlotName(from)} -> {SlotName(to)}");
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         void DropRpc(int slot, uint expectedId, RpcParams p = default)
         {
-            string error = Gate(Sender(p)) ?? inventory.CheckSlot(slot, expectedId);
-            ItemInstance item = error == null ? inventory.Backpack[slot] : default;
+            string error = Gate(Sender(p)) ?? inventory.CheckDrop(Sender(p), slot, expectedId);
+            ItemInstance item = error == null ? inventory.Slots[slot] : default;
             if (error == null)
             {
                 if (!WorldItemRules.TryFindDropSpot(body.Head.position, transform.position, transform.forward, config.DropDistance, 1f, out var spot, bodyCollider))
@@ -146,7 +142,7 @@ namespace Bonedead
                 error = "Item is gone";
             if (error == null)
                 error = WorldItemRules.CheckPickup(body.Head.position, item.transform.position, config.PickupDistance + 0.3f, bodyCollider) // +0.3: client view lags a little
-                        ?? inventory.TryAdd(item.Item.Value);
+                        ?? inventory.TryAdd(item.Item.Value, Sender(p));
             var picked = item != null ? item.Item.Value : default;
             if (error == null) item.NetworkObject.Despawn(true); // gone at once: a second request finds nothing
             Finish(p, error, $"Picked up {Name(picked)}");
@@ -215,11 +211,17 @@ namespace Bonedead
 
         void Publish()
         {
-            int size = BackpackStart + inventory.Backpack.Length;
-            while (Slots.Count < size) Slots.Add(ItemInstance.None);
-            Set(LeftIndex, inventory.Left);
-            Set(RightIndex, inventory.Right);
-            for (int i = 0; i < inventory.Backpack.Length; i++) Set(BackpackStart + i, inventory.Backpack[i]);
+            while (Slots.Count < inventory.Slots.Length) Slots.Add(ItemInstance.None);
+            for (int i = 0; i < inventory.Slots.Length; i++) Set(i, inventory.Slots[i]);
+        }
+
+        public string SlotName(int slot)
+        {
+            if (slot == Inventory.LeftWeapon) return "P1 weapon";
+            if (slot == Inventory.RightWeapon) return "P2 weapon";
+            int n = slot - Inventory.FirstPocket;
+            if (n < 0 || n >= 2 * PocketsPerPlayer) return "?";
+            return $"{(n < PocketsPerPlayer ? "P1" : "P2")} pocket {n % PocketsPerPlayer + 1}";
         }
 
         void Set(int index, ItemInstance item)

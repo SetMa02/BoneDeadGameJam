@@ -25,6 +25,9 @@ namespace Bonedead
         public ItemBehaviourConfig Behaviour;
 
         public Sprite HandSprite(Side side) => side == Side.Left ? LeftHandSprite : RightHandSprite;
+
+        /// May go into a weapon slot (both hands use the same rule).
+        public bool Equippable => Kind == ItemKind.Sword || Kind == ItemKind.Shield;
     }
 
     /// One concrete item (this particular sword). Id is unique per session; Def says what it is.

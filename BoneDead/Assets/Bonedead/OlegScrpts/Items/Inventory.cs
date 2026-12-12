@@ -2,96 +2,106 @@ using UnityEngine;
 
 namespace Bonedead
 {
-    /// Server-side inventory logic of the chimera: one shared backpack plus the Left and Right hand.
-    /// Pure C# (no networking) so every rule is unit-testable. Every operation is all-or-nothing:
-    /// it returns null on success, or a player-facing reason and changes nothing.
-    /// Requests name the instance they expect, so a slot that changed meanwhile is never mis-used.
+    /// Server-side inventory logic of the chimera: a weapon slot per player plus pockets
+    /// (by default 2 per player, 4 in total). Layout: [0] P1 weapon (Left hand), [1] P2 weapon (Right hand),
+    /// then P1's pockets, then P2's pockets. Pure C# (no networking) so every rule is unit-testable.
+    /// Rights: a player may use ANY pocket, but only their OWN weapon slot; the partner's is view-only.
+    /// Every operation is all-or-nothing: null = done, otherwise a player-facing reason and no change.
+    /// Requests name the items they expect in both slots, so a slot that changed meanwhile is never mis-used.
     public sealed class Inventory
     {
-        public readonly ItemInstance[] Backpack;
-        public ItemInstance Left, Right;
+        public const int LeftWeapon = 0, RightWeapon = 1, FirstPocket = 2;
 
-        public Inventory(int backpackSize) { Backpack = new ItemInstance[backpackSize]; }
+        public readonly ItemInstance[] Slots;
+        public readonly int PocketsPerPlayer;
 
-        public ItemInstance Hand(Side side) => side == Side.Left ? Left : side == Side.Right ? Right : ItemInstance.None;
-
-        void SetHand(Side side, ItemInstance item)
+        public Inventory(int pocketsPerPlayer)
         {
-            if (side == Side.Left) Left = item; else Right = item;
+            PocketsPerPlayer = pocketsPerPlayer;
+            Slots = new ItemInstance[FirstPocket + 2 * pocketsPerPlayer];
         }
 
-        public int FreeSlot()
+        public static int WeaponSlot(Side side) => side == Side.Left ? LeftWeapon : RightWeapon;
+        public static bool IsWeaponSlot(int slot) => slot == LeftWeapon || slot == RightWeapon;
+        public int Pocket(Side owner, int n) => FirstPocket + (owner == Side.Right ? PocketsPerPlayer : 0) + n;
+        public bool IsValid(int slot) => slot >= 0 && slot < Slots.Length;
+
+        public ItemInstance Hand(Side side) => side == Side.None ? ItemInstance.None : Slots[WeaponSlot(side)];
+        public ItemInstance Left => Slots[LeftWeapon];
+        public ItemInstance Right => Slots[RightWeapon];
+
+        /// Whether `side` may take from / put into this slot: any pocket, or their own weapon slot.
+        public static bool CanUse(Side side, int slot) => side != Side.None && (!IsWeaponSlot(slot) || slot == WeaponSlot(side));
+
+        /// First free pocket, the player's own pockets first.
+        public int FreePocket(Side prefer)
         {
-            for (int i = 0; i < Backpack.Length; i++) if (Backpack[i].IsEmpty) return i;
+            var other = prefer == Side.Right ? Side.Left : Side.Right;
+            foreach (var owner in new[] { prefer == Side.Right ? Side.Right : Side.Left, other })
+                for (int n = 0; n < PocketsPerPlayer; n++)
+                    if (Slots[Pocket(owner, n)].IsEmpty) return Pocket(owner, n);
             return -1;
         }
 
         public bool Contains(uint id)
         {
             if (id == 0) return false;
-            if (Left.Id == id || Right.Id == id) return true;
-            foreach (var s in Backpack) if (s.Id == id) return true;
+            foreach (var s in Slots) if (s.Id == id) return true;
             return false;
         }
 
         public void Clear()
         {
-            Left = Right = ItemInstance.None;
-            for (int i = 0; i < Backpack.Length; i++) Backpack[i] = ItemInstance.None;
+            for (int i = 0; i < Slots.Length; i++) Slots[i] = ItemInstance.None;
         }
 
-        public string TryAdd(ItemInstance item)
+        /// Picked-up item into a free pocket (never straight into a hand).
+        public string TryAdd(ItemInstance item, Side prefer)
         {
             if (item.IsEmpty) return "No item";
             if (Contains(item.Id)) return "Already in inventory";
-            int slot = FreeSlot();
-            if (slot < 0) return "Inventory full";
-            Backpack[slot] = item;
+            int slot = FreePocket(prefer);
+            if (slot < 0) return "Pockets are full";
+            Slots[slot] = item;
             return null;
         }
 
-        /// Backpack slot -> own hand. An occupied hand swaps into the freed slot (works when full).
-        public string Equip(Side side, int slot, uint expectedId)
+        /// The one transfer operation: move `from` -> `to`; an occupied target swaps places.
+        /// Covers pocket<->pocket, equip from any pocket (old weapon goes back to that pocket),
+        /// and unequip into a pocket (a swap only if the pocket item can be equipped).
+        public string Move(Side side, int from, int to, uint expectedFrom, uint expectedTo, System.Func<ItemInstance, bool> canEquip)
         {
             if (side == Side.None) return "Not in this session";
-            string stale = CheckSlot(slot, expectedId);
-            if (stale != null) return stale;
-            var held = Hand(side);
-            SetHand(side, Backpack[slot]);
-            Backpack[slot] = held; // empty if the hand was empty
+            if (!IsValid(from) || !IsValid(to)) return "No such slot";
+            if (from == to) return "Same slot";
+            if (!CanUse(side, from) || !CanUse(side, to)) return "That is your partner's weapon - view only";
+            var moving = Slots[from];
+            var target = Slots[to];
+            if (moving.IsEmpty || moving.Id != expectedFrom || target.Id != expectedTo) return "That slot has changed - try again";
+            if (IsWeaponSlot(to) && !canEquip(moving)) return "This item can't be equipped";
+            if (IsWeaponSlot(from) && !target.IsEmpty && !canEquip(target)) return "Can't swap: that item can't be equipped";
+            Slots[from] = target;
+            Slots[to] = moving;
             return null;
         }
 
-        /// Own hand -> first free backpack slot.
-        public string Unequip(Side side, uint expectedId)
+        /// Validates a pocket for dropping. Call Remove only after the world item exists.
+        public string CheckDrop(Side side, int slot, uint expectedId)
         {
-            if (side == Side.None) return "Not in this session";
-            var held = Hand(side);
-            if (held.IsEmpty) return "Hand is empty";
-            if (held.Id != expectedId) return "That item is no longer in your hand";
-            int slot = FreeSlot();
-            if (slot < 0) return "Inventory full";
-            Backpack[slot] = held;
-            SetHand(side, ItemInstance.None);
+            if (!IsValid(slot)) return "No such slot";
+            if (IsWeaponSlot(slot)) return CanUse(side, slot) ? "Put the weapon in a pocket first" : "That is your partner's weapon - view only";
+            if (Slots[slot].IsEmpty || Slots[slot].Id != expectedId) return "That slot has changed - try again";
             return null;
         }
 
-        /// Validates a slot for removal (drop). Call Remove only after the world item exists.
-        public string CheckSlot(int slot, uint expectedId)
-        {
-            if (slot < 0 || slot >= Backpack.Length) return "No such slot";
-            if (Backpack[slot].IsEmpty || Backpack[slot].Id != expectedId) return "That item is no longer there";
-            return null;
-        }
-
-        public void Remove(int slot) => Backpack[slot] = ItemInstance.None;
+        public void Remove(int slot) => Slots[slot] = ItemInstance.None;
 
         public int Count
         {
             get
             {
-                int n = (Left.IsEmpty ? 0 : 1) + (Right.IsEmpty ? 0 : 1);
-                foreach (var s in Backpack) if (!s.IsEmpty) n++;
+                int n = 0;
+                foreach (var s in Slots) if (!s.IsEmpty) n++;
                 return n;
             }
         }

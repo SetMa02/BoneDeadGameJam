@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c08a2f5f5dc9717438dcc716b010550b, type: 3}
   m_Name: InventoryConfig
   m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.InventoryConfig
-  BackpackSize: 6
+  PocketsPerPlayer: 2
   PickupDistance: 2.5
   AimConeAngle: 30
   DropDistance: 1.2

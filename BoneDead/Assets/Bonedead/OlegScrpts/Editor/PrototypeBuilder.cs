@@ -297,6 +297,22 @@ namespace Bonedead.EditorTools
             SetRefs(overlay, ("handsRoot", root), ("leftImage", left), ("rightImage", right), ("input", handInput),
                 ("leftItemImage", leftItem), ("rightItemImage", rightItem));
             overlay.ApplyLayout();
+
+            // Teammate's HUD frame (Assets/Sprites, added by hand to the scene before): a vignette and an
+            // ornate border, full screen, over the hands. Rebuilt here so regenerating the scene keeps it.
+            foreach (var (name, path) in new[] { ("Botom", "Assets/Sprites/HUD_Down.png"), ("Front", "Assets/Sprites/HUD_UP.png") })
+            {
+                var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+                if (sprite == null) continue;
+                var frame = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                frame.transform.SetParent(go.transform, false);
+                var rect = frame.rectTransform;
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.offsetMin = rect.offsetMax = Vector2.zero;
+                frame.sprite = sprite;
+                frame.raycastTarget = false;
+            }
         }
 
         /// Imports Art/Hands/<name>.png as a transparent single sprite; null if the PNG is not there yet.

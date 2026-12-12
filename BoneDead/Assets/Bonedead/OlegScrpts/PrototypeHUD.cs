@@ -9,7 +9,7 @@ namespace Bonedead
         [SerializeField] SessionController session;
         [SerializeField] LocalInputReader input;
 
-        bool showDebug;
+        bool showDebug = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-debugHud") >= 0; // test aid
         GUIStyle big;
 
         void Update()
@@ -79,6 +79,18 @@ namespace Bonedead
             double now = body.ServerNow;
             bool left = session.LocalSide == Side.Left;
 
+            if (input.InventoryOpen)
+            {
+                // The inventory takes the top of the screen; keep just the walking info, out of its way.
+                string step = hud.TogetherMode ? "Step: HOLD W/S together"
+                    : $"Next step: {(hud.Expected == Side.None ? "Either" : hud.Expected.ToString())}{(hud.Expected == Side.None || hud.Expected == session.LocalSide ? " <- you" : "")}";
+                GUI.Label(new Rect(20, Screen.height - 54, 600, 24), $"{step}   speed x{hud.Multiplier:0.00}   (inventory open: W/S and turning still work)");
+                if (hud.TurnConflict) GUI.Label(new Rect(0, Screen.height * 0.75f, Screen.width, 50), "TURN CONFLICT", big);
+                else if (hud.StallUntil > now) GUI.Label(new Rect(0, Screen.height * 0.75f, Screen.width, 50), "STALL", big);
+                if (showDebug) DrawDebug(body, hud);
+                return;
+            }
+
             GUILayout.BeginArea(new Rect(20, 20, 360, 270), GUI.skin.box);
             GUILayout.Label(left ? "You: LEFT HALF (P1)" : "You: RIGHT HALF (P2)");
             GUILayout.Label(left ? "W/S: step   A: turn left" : "W/S: step   D: turn right");
@@ -120,7 +132,7 @@ namespace Bonedead
         void DrawDebug(SharedBody body, BodyHudState hud)
         {
             var p = body.transform.position;
-            GUILayout.BeginArea(new Rect(Screen.width - 340, 20, 320, 220), GUI.skin.box);
+            GUILayout.BeginArea(new Rect(Screen.width - 340, input.InventoryOpen ? Screen.height - 250 : 20, 320, 220), GUI.skin.box);
             GUILayout.Label($"pos ({p.x:0.00}, {p.z:0.00})  yaw {body.transform.eulerAngles.y:0.0}");
             GUILayout.Label($"expected {hud.Expected}  stepping {hud.Stepping}");
             GUILayout.Label($"accepted {hud.AcceptedCount} (last seq {hud.LastAcceptedSeq})  rejected {hud.RejectCount}");
