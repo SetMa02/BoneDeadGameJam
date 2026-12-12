@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.HarpyConfig
   Health: 90
   DamageTakenWhileAttacking: 2
+  DamageTakenWhileStunned: 1.5
   DetectionRadius: 12
   LoseTargetRadius: 18
   ViewAngle: 35
@@ -22,11 +23,10 @@ MonoBehaviour:
     m_Bits: 51
   HoverHeight: 1
   PreferredDistance: 6
-  FlySpeed: 3.5
+  FlySpeed: 5
   OrbitSpeed: 50
   BobHeight: 0.25
   BobRate: 1.6
-  FallSpeed: 5
   AttackDamage: 12
   DiveRange: 10
   WindupDuration: 0.9
@@ -37,8 +37,15 @@ MonoBehaviour:
   AttackCooldown: 2
   FirstAttackDelay: 1.5
   HurtDuration: 0.35
-  IdleCryInterval: {x: 4, y: 9}
+  StunDuration: 2
+  IdleCryInterval: {x: 0.8, y: 1.1}
   Picture: {fileID: 21300000, guid: 78e8365bd4c6c944090d84d9fb2a195d, type: 3}
+  Animations: {fileID: 9100000, guid: 91db57530fbebf745b23b1fbdc153c13, type: 2}
+  IdleAnimation: New Animation
+  AttackAnimation: Attack
+  HurtAnimation: Hurt
+  DeathAnimation: Death
+  PixelsPerMeter: 823.5294
   HurtTint: {r: 1, g: 0.55, b: 0.55, a: 1}
   WindupTint: {r: 1, g: 0.7, b: 0.7, a: 1}
   SilhouetteColor: {r: 0.02, g: 0.02, b: 0.03, a: 1}
@@ -50,3 +57,10 @@ MonoBehaviour:
   DeathDuration: 2
   FadeDelay: 0.6
   FadeDuration: 1.2
+  ParticleColor: {r: 0.05, g: 0.03, b: 0.06, a: 0.85}
+  ParticleGlowColor: {r: 0.55, g: 0.2, b: 0.9, a: 0.9}
+  ParticleLifetime: {x: 0.8, y: 1.6}
+  ParticleSize: {x: 0.04, y: 0.12}
+  ParticleEmissionRate: 140
+  ParticleVelocity: {x: 0.3, y: 0.9}
+  ParticleSpread: 0.45

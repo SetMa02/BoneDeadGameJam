@@ -83,6 +83,30 @@ namespace Bonedead.Tests
         }
 
         [Test]
+        public void BlockedDiveStunsThenItFliesBackAndTwoSwordSwingsKillItStunned()
+        {
+            var brain = new HarpyBrain(config);
+            double now = 0;
+            Run(brain, ref now, 0.1, 8f, true, true);
+            Run(brain, ref now, 0.1 + config.FirstAttackDelay + config.WindupDuration + 0.1, 8f, true, true);
+            Assert.AreEqual(1, Run(brain, ref now, now + Dt, 1f, true, true, arrived: true));
+            brain.Stun(now); // the shield took the blow
+            Assert.AreEqual(HarpyState.Stunned, brain.State);
+            Assert.AreEqual(0, Run(brain, ref now, now + config.StunDuration - 0.1, 1f, true, true), "no attack while stunned");
+            Assert.AreEqual(HarpyState.Stunned, brain.State);
+            Assert.IsFalse(brain.TakeDamage(35f, now, out float taken), "a full sword swing");
+            Assert.AreEqual(35f * config.DamageTakenWhileStunned, taken);
+            Assert.AreEqual(HarpyState.Stunned, brain.State, "a hit does not wake it");
+            Assert.IsTrue(brain.TakeDamage(35f, now, out _), "the second swing kills it (90 HP)");
+
+            var other = new HarpyBrain(config);
+            now = 0;
+            other.Stun(now);
+            Run(other, ref now, config.StunDuration + 0.05, 1f, true, true);
+            Assert.AreEqual(HarpyState.Recovery, other.State, "flies back up after the stun");
+        }
+
+        [Test]
         public void HitInterruptsTheDive()
         {
             var brain = new HarpyBrain(config);

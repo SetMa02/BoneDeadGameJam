@@ -97,50 +97,57 @@ namespace Bonedead
         }
 
         /// Called before the network object is destroyed: particles still in the air finish on their own, then remove themselves.
-        public void DetachParticles()
+        public void DetachParticles() => DetachAsh(deathParticles);
+
+        void ConfigureParticles() => ConfigureAsh(deathParticles, config.ParticleLifetime, config.ParticleSize, config.ParticleColor,
+            config.ParticleGlowColor, config.ParticleVelocity, config.ParticleSpread, new Vector3(0f, 0.95f, 0f), new Vector3(0.7f, 1.8f, 0.3f));
+
+        public static void DetachAsh(ParticleSystem ash)
         {
-            if (deathParticles == null || !deathParticles.isPlaying && deathParticles.particleCount == 0) return;
-            deathParticles.transform.SetParent(null, true);
-            deathParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-            var main = deathParticles.main;
+            if (ash == null || !ash.isPlaying && ash.particleCount == 0) return;
+            ash.transform.SetParent(null, true);
+            ash.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            var main = ash.main;
             main.stopAction = ParticleSystemStopAction.Destroy;
         }
 
-        // Ash rising from the whole body, from the config (so balancing does not need the prefab).
-        void ConfigureParticles()
+        /// Ash rising from the whole body (a box at `center`, `box` big), from config values so balancing needs no prefab.
+        /// Starts silent: set the emission rate and Play on death. Shared by every enemy that dissolves.
+        public static void ConfigureAsh(ParticleSystem ash, Vector2 lifetime, Vector2 size, Color dark, Color glow,
+            Vector2 velocity, float spread, Vector3 center, Vector3 box)
         {
-            if (deathParticles == null) return;
-            var main = deathParticles.main;
+            if (ash == null) return;
+            var main = ash.main;
             main.playOnAwake = false;
             main.loop = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(config.ParticleLifetime.x, config.ParticleLifetime.y);
-            main.startSize = new ParticleSystem.MinMaxCurve(config.ParticleSize.x, config.ParticleSize.y);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(lifetime.x, lifetime.y);
+            main.startSize = new ParticleSystem.MinMaxCurve(size.x, size.y);
             main.startSpeed = 0f;
-            main.startColor = new ParticleSystem.MinMaxGradient(config.ParticleColor, config.ParticleGlowColor);
+            main.startColor = new ParticleSystem.MinMaxGradient(dark, glow);
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.maxParticles = 400;
 
-            var emission = deathParticles.emission;
+            var emission = ash.emission;
             emission.rateOverTime = 0f;
 
-            var shape = deathParticles.shape; // the whole body, not a point at the feet
+            var shape = ash.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.position = new Vector3(0f, 0.95f, 0f);
-            shape.scale = new Vector3(0.7f, 1.8f, 0.3f);
+            shape.position = center;
+            shape.scale = box;
 
-            var velocity = deathParticles.velocityOverLifetime;
-            velocity.enabled = true;
-            velocity.space = ParticleSystemSimulationSpace.World;
-            velocity.x = new ParticleSystem.MinMaxCurve(-config.ParticleSpread, config.ParticleSpread);
-            velocity.y = new ParticleSystem.MinMaxCurve(config.ParticleVelocity.x, config.ParticleVelocity.y);
-            velocity.z = new ParticleSystem.MinMaxCurve(-config.ParticleSpread, config.ParticleSpread);
+            var drift = ash.velocityOverLifetime;
+            drift.enabled = true;
+            drift.space = ParticleSystemSimulationSpace.World;
+            drift.x = new ParticleSystem.MinMaxCurve(-spread, spread);
+            drift.y = new ParticleSystem.MinMaxCurve(velocity.x, velocity.y);
+            drift.z = new ParticleSystem.MinMaxCurve(-spread, spread);
 
-            var size = deathParticles.sizeOverLifetime;
-            size.enabled = true;
-            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.6f), new Keyframe(0.3f, 1f), new Keyframe(1f, 0.2f)));
+            var sizeOverLife = ash.sizeOverLifetime;
+            sizeOverLife.enabled = true;
+            sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.6f), new Keyframe(0.3f, 1f), new Keyframe(1f, 0.2f)));
 
-            var color = deathParticles.colorOverLifetime;
+            var color = ash.colorOverLifetime;
             color.enabled = true;
             var fade = new Gradient();
             fade.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
