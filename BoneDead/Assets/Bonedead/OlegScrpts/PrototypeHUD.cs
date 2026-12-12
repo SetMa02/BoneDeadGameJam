@@ -133,7 +133,7 @@ namespace Bonedead
         {
             var p = body.transform.position;
             GUILayout.BeginArea(new Rect(Screen.width - 340, input.InventoryOpen ? Screen.height - 250 : 20, 320, 220), GUI.skin.box);
-            GUILayout.Label($"pos ({p.x:0.00}, {p.z:0.00})  yaw {body.transform.eulerAngles.y:0.0}");
+            GUILayout.Label($"pos ({p.x:0.00}, {p.y:0.00}, {p.z:0.00})  yaw {body.transform.eulerAngles.y:0.0}");
             GUILayout.Label($"expected {hud.Expected}  stepping {hud.Stepping}");
             GUILayout.Label($"accepted {hud.AcceptedCount} (last seq {hud.LastAcceptedSeq})  rejected {hud.RejectCount}");
             GUILayout.Label($"last reject: {hud.LastReject}");

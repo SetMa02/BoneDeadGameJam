@@ -17,6 +17,8 @@ namespace Bonedead
 
         [SerializeField] InventoryConfig config;
         [SerializeField] WorldItem worldItemPrefab;
+        [Tooltip("Child of the shared view point (Head). Drops start here and go along its forward; its local position is the offset from the view.")]
+        [SerializeField] Transform dropOrigin;
 
         /// Same layout as Inventory.Slots. One list, so a swap arrives as one update.
         public readonly NetworkList<ItemInstance> Slots = new NetworkList<ItemInstance>();
@@ -51,7 +53,7 @@ namespace Bonedead
             rightHand.SetItem(null);
             Publish();
             foreach (var point in FindObjectsByType<ItemSpawnPoint>(FindObjectsSortMode.InstanceID))
-                if (point.Item != null) SpawnWorldItem(NewInstance(point.Item), point.transform.position);
+                if (point.Item != null) SpawnWorldItem(NewInstance(point.Item), point.transform.position, Vector3.zero);
         }
 
         public override void OnNetworkDespawn()
@@ -74,17 +76,18 @@ namespace Bonedead
         public HandAction ActionOf(Side side) => side == Side.Left ? LeftAction.Value : RightAction.Value;
 
         /// The item the shared view aims at (closest to the view direction inside the cone and range).
+        /// The view never pitches, so the cone is measured around the vertical axis: items on the floor right ahead count.
         public WorldItem FindAimTarget()
         {
-            Vector3 head = body.Head.position, forward = body.Head.forward;
+            Vector3 head = body.Head.position, forward = Vector3.ProjectOnPlane(body.Head.forward, Vector3.up);
             WorldItem best = null;
             float bestAngle = config.AimConeAngle;
             foreach (var item in WorldItem.All)
             {
-                Vector3 to = item.transform.position - head;
+                Vector3 to = item.AimPoint - head;
                 if (to.magnitude > config.PickupDistance) continue;
-                float angle = Vector3.Angle(forward, to);
-                if (angle > bestAngle || WorldItemRules.CheckPickup(head, item.transform.position, config.PickupDistance, bodyCollider) != null) continue;
+                float angle = Vector3.Angle(forward, Vector3.ProjectOnPlane(to, Vector3.up));
+                if (angle > bestAngle || WorldItemRules.CheckPickup(head, item.AimPoint, config.PickupDistance, bodyCollider, config.ObstacleLayers) != null) continue;
                 bestAngle = angle;
                 best = item;
             }
@@ -123,12 +126,17 @@ namespace Bonedead
             ItemInstance item = error == null ? inventory.Slots[slot] : default;
             if (error == null)
             {
-                if (!WorldItemRules.TryFindDropSpot(body.Head.position, transform.position, transform.forward, config.DropDistance, 1f, out var spot, bodyCollider))
+                // Always from the server's own body: a client never tells where the item goes.
+                if (!WorldItemRules.TryFindDropSpot(dropOrigin.position, dropOrigin.forward, config.DropDistance, config.DropMinDistance,
+                        worldItemPrefab.Radius, out var spot, bodyCollider, config.ObstacleLayers))
                     error = "No room to drop here";
-                else if (!SpawnWorldItem(item, spot))
+                else if (!SpawnWorldItem(item, spot, dropOrigin.forward * config.DropThrowSpeed))
                     error = "Could not drop";
                 else
+                {
                     inventory.Remove(slot); // only after the world item exists: never lost, never doubled
+                    Debug.Log($"[Bonedead] Drop spot {spot.ToString("F2")} from {dropOrigin.position.ToString("F2")} along {dropOrigin.forward.ToString("F2")}");
+                }
             }
             Finish(p, error, $"Dropped {Name(item)}");
         }
@@ -141,7 +149,7 @@ namespace Bonedead
             if (error == null && (!target.TryGet(out var obj) || !obj.TryGetComponent(out item) || !item.IsSpawned))
                 error = "Item is gone";
             if (error == null)
-                error = WorldItemRules.CheckPickup(body.Head.position, item.transform.position, config.PickupDistance + 0.3f, bodyCollider) // +0.3: client view lags a little
+                error = WorldItemRules.CheckPickup(body.Head.position, item.AimPoint, config.PickupDistance + config.PickupLagTolerance, bodyCollider, config.ObstacleLayers)
                         ?? inventory.TryAdd(item.Item.Value, Sender(p));
             var picked = item != null ? item.Item.Value : default;
             if (error == null) item.NetworkObject.Despawn(true); // gone at once: a second request finds nothing
@@ -231,13 +239,16 @@ namespace Bonedead
 
         ItemInstance NewInstance(ItemDefinition def) => new ItemInstance(nextInstanceId++, def.Id);
 
-        bool SpawnWorldItem(ItemInstance item, Vector3 position)
+        bool SpawnWorldItem(ItemInstance item, Vector3 position, Vector3 velocity)
         {
             var world = Instantiate(worldItemPrefab, position, Quaternion.identity);
             world.Item.Value = item;
+            // The body walks through items and never stands on them; they still lie on floors and stairs.
+            Physics.IgnoreCollision(world.Shape, bodyCollider);
             try
             {
                 world.NetworkObject.Spawn(true);
+                world.Body.linearVelocity = velocity;
                 return true;
             }
             catch (System.Exception e)

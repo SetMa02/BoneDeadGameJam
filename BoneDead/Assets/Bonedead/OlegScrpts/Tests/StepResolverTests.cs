@@ -335,5 +335,56 @@ namespace Bonedead.Tests
             Assert.IsNull(r.Current, "holding does nothing in Alternating");
             Assert.NotNull(Press(P2, W), "Alternating again: anyone may start");
         }
+
+        // ---- Ground: steps only with footing; losing it cancels the step but not the turn order ----
+
+        [Test]
+        public void NoStepWhileAirborne()
+        {
+            r.SetGrounded(false);
+            Assert.IsNull(Press(P1, W));
+            StringAssert.Contains("Not on the ground", r.LastReject);
+            Assert.AreEqual(Side.None, r.ExpectedSide, "a refused step is not a spent turn");
+        }
+
+        [Test]
+        public void LosingFootingCancelsStepKeepsTurnOrder()
+        {
+            Press(P1, W);
+            Advance(0.2);
+            var step = Press(P2, W, finish: false);
+            Assert.Greater(step.Multiplier, 1f);
+            r.SubmitStep(P1, W, ++seq, now);
+            Advance(config.ConflictWindow + 0.001);
+            Assert.AreEqual(1, r.BufferedCount);
+
+            r.SetGrounded(false);
+            Assert.IsNull(r.Current, "rest of the step dropped");
+            Assert.AreEqual(0, r.BufferedCount, "queued step dropped");
+            Assert.AreEqual(1f, r.ChainMultiplier, "speed reset");
+
+            r.SetGrounded(true);
+            Advance(0.1);
+            Assert.IsNull(r.Current, "nothing replayed after landing");
+            Assert.AreEqual(P1, r.ExpectedSide, "P2's started step stays spent; P1's queued step never started, so P1 goes again");
+            var next = Press(P1, W);
+            Assert.NotNull(next);
+            Assert.AreEqual(1f, next.Multiplier);
+        }
+
+        [Test]
+        public void HeldWalkStopsWhileAirborne()
+        {
+            r.Mode = StepMode.Together;
+            Hold(P1, W); Hold(P2, W);
+            Advance(0.01);
+            Assert.NotNull(r.Current);
+            r.SetGrounded(false);
+            Advance(0.01);
+            Assert.IsNull(r.Current);
+            r.SetGrounded(true);
+            Advance(0.01);
+            Assert.NotNull(r.Current, "still held together: walking resumes with a fresh step");
+        }
     }
 }

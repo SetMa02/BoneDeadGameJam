@@ -129,16 +129,30 @@ namespace Bonedead.EditorTools
             return ImportSprite(path);
         }
 
-        /// World pickup: NetworkObject + WorldItem + a billboard sprite of the item's icon.
+        /// World pickup: a server-simulated physics sphere (NetworkTransform + NetworkRigidbody, clients kinematic),
+        /// WorldItem and a billboard sprite of the item's icon. On Ignore Raycast: sight lines and drop checks pass through items.
         static WorldItem CreateWorldItemPrefab(InventoryConfig inventoryConfig)
         {
-            var go = new GameObject("WorldItem");
+            var go = new GameObject("WorldItem") { layer = 2 }; // built-in "Ignore Raycast"
             go.AddComponent<NetworkObject>();
+            var shape = go.AddComponent<SphereCollider>();
+            shape.radius = 0.15f;
+            var rb = go.AddComponent<Rigidbody>();
+            rb.mass = 1f;
+            rb.constraints = RigidbodyConstraints.FreezeRotation; // the billboard faces the camera on its own
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            var nt = go.AddComponent<NetworkTransform>();
+            nt.AuthorityMode = NetworkTransform.AuthorityModes.Server;
+            nt.SyncRotAngleX = nt.SyncRotAngleY = nt.SyncRotAngleZ = false;
+            nt.SyncScaleX = nt.SyncScaleY = nt.SyncScaleZ = false;
+            nt.Interpolate = true;
+            go.AddComponent<NetworkRigidbody>();
             var item = go.AddComponent<WorldItem>();
-            var icon = new GameObject("Icon").AddComponent<SpriteRenderer>();
+            var icon = new GameObject("Icon") { layer = 2 }.AddComponent<SpriteRenderer>();
             icon.transform.SetParent(go.transform, false);
             icon.sharedMaterial = SpriteUnlitMaterial();
-            SetRefs(item, ("config", inventoryConfig), ("icon", icon));
+            SetRefs(item, ("config", inventoryConfig), ("icon", icon), ("shape", shape), ("body", rb));
             var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{ItemsFolder}/WorldItem.prefab");
             Object.DestroyImmediate(go);
             RegisterNetworkPrefab(prefab);
@@ -176,10 +190,14 @@ namespace Bonedead.EditorTools
             var head = new GameObject("Head").transform;
             head.SetParent(go.transform, false);
             head.localPosition = new Vector3(0f, config.CameraHeight, 0f);
+            // Drops come from just below and ahead of the shared view; move it in the prefab to retune.
+            var dropOrigin = new GameObject("DropOrigin").transform;
+            dropOrigin.SetParent(head, false);
+            dropOrigin.localPosition = new Vector3(0f, -0.3f, 0.1f);
 
             var body = go.AddComponent<SharedBody>();
             go.AddComponent<HandsNetwork>();
-            SetRefs(go.AddComponent<InventoryNetwork>(), ("config", inventoryConfig), ("worldItemPrefab", worldItemPrefab));
+            SetRefs(go.AddComponent<InventoryNetwork>(), ("config", inventoryConfig), ("worldItemPrefab", worldItemPrefab), ("dropOrigin", dropOrigin));
             var so = new SerializedObject(body);
             so.FindProperty("config").objectReferenceValue = config;
             so.FindProperty("head").objectReferenceValue = head;
@@ -255,11 +273,13 @@ namespace Bonedead.EditorTools
             CreateHandsCanvas(handInput);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
-            // Prototype first (it is the startup scene); keep any scenes teammates added.
-            var scenes = new System.Collections.Generic.List<EditorBuildSettingsScene> { new EditorBuildSettingsScene(ScenePath, true) };
-            foreach (var s in EditorBuildSettings.scenes)
-                if (s.path != ScenePath) scenes.Add(s);
-            EditorBuildSettings.scenes = scenes.ToArray();
+            // Teammates own the build scene list (order/enabled); only register Prototype if it is missing.
+            var scenes = new System.Collections.Generic.List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+            if (!scenes.Exists(s => s.path == ScenePath))
+            {
+                scenes.Add(new EditorBuildSettingsScene(ScenePath, scenes.Count == 0));
+                EditorBuildSettings.scenes = scenes.ToArray();
+            }
         }
 
         /// Local Screen Space Overlay canvas with the two hand images (see HandsOverlay).
@@ -364,7 +384,22 @@ namespace Bonedead.EditorTools
         static void BuildLevel(Materials m)
         {
             var level = new GameObject("TestLevel").transform;
-            Box("Floor", level, new Vector3(10f, -0.5f, 10f), new Vector3(60f, 1f, 60f), m.Floor, true);
+            // Floor x[-20,40] z[-20,40] with a pit across the corridor at z[13,15].
+            Slab(level, m.Floor, -20f, 40f, -20f, 13f, 0f);
+            Slab(level, m.Floor, -20f, 40f, 15f, 40f, 0f);
+            Slab(level, m.Floor, -20f, -1.5f, 13f, 15f, 0f);
+            Slab(level, m.Floor, 1.5f, 40f, 13f, 15f, 0f);
+            // Gravity / stairs test along the corridor (x[-1.5,1.5]): 4 steps up of 0.15 m, a platform, 4 steps down,
+            // then a 2 m long, 0.5 m deep pit (wider than the body, so it really falls) with a 0.25 m step at its far side to climb out.
+            for (int i = 0; i < 4; i++)
+            {
+                float top = 0.15f * (i + 1);
+                Slab(level, m.Pillar, -1.5f, 1.5f, 6f + 0.4f * i, 6.4f + 0.4f * i, top);   // up
+                Slab(level, m.Pillar, -1.5f, 1.5f, 10.2f - 0.4f * i, 10.6f - 0.4f * i, top); // down
+            }
+            Slab(level, m.Pillar, -1.5f, 1.5f, 7.6f, 9f, 0.6f);
+            Slab(level, m.Floor, -1.5f, 1.5f, 13f, 14.6f, -0.5f);
+            Slab(level, m.Floor, -1.5f, 1.5f, 14.6f, 15f, -0.25f);
 
             // Start room x[-4,4] z[-4,4] with an exit north
             WallX(level, m, -4f, 4f, -4f); WallZ(level, m, -4f, 4f, -4f); WallZ(level, m, -4f, 4f, 4f);
@@ -381,7 +416,7 @@ namespace Bonedead.EditorTools
                 Box("Pillar", level, new Vector3(p.x, 1.5f, p.y), new Vector3(0.6f, 3f, 0.6f), m.Pillar, true);
 
             // Orientation marks (no colliders)
-            for (float z = 8f; z <= 16f; z += 4f)
+            for (float z = 12f; z <= 16f; z += 4f)
                 Box("Mark", level, new Vector3(0f, 0.01f, z), new Vector3(2.4f, 0.02f, 0.15f), m.Mark, false);
             Box("TurnMark", level, new Vector3(4f, 0.01f, 21.5f), new Vector3(4f, 0.02f, 0.3f), m.Turn, false);
             Box("Goal", level, new Vector3(21f, 0.01f, 21.5f), new Vector3(1.5f, 0.02f, 1.5f), m.Goal, false);
@@ -392,6 +427,10 @@ namespace Bonedead.EditorTools
 
         static void WallZ(Transform parent, Materials m, float z1, float z2, float x) =>
             Box("Wall", parent, new Vector3(x, 1.5f, (z1 + z2) / 2f), new Vector3(0.3f, 3f, z2 - z1 + 0.3f), m.Wall, true);
+
+        /// A 1 m thick floor piece covering x[x1,x2] z[z1,z2] whose top is at `top`.
+        static void Slab(Transform parent, Material mat, float x1, float x2, float z1, float z2, float top) =>
+            Box("Floor", parent, new Vector3((x1 + x2) / 2f, top - 0.5f, (z1 + z2) / 2f), new Vector3(x2 - x1, 1f, z2 - z1), mat, true);
 
         static void Box(string name, Transform parent, Vector3 pos, Vector3 size, Material mat, bool collider)
         {

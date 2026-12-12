@@ -33,6 +33,23 @@ namespace Bonedead
         public float TurnSpeed = 90f;
         public float TurnAccelerationTime = 0.1f;
 
+        [Header("Gravity and ground")]
+        [Tooltip("Downward acceleration, m/s^2. Applied on the server every frame, steps or not.")]
+        public float Gravity = 20f;
+        public float MaxFallSpeed = 25f;
+        [Tooltip("Small downward speed while standing, so the controller keeps touching the floor.")]
+        public float GroundStickSpeed = 2f;
+        [Tooltip("While standing, the body is pulled down onto ground this close below it (walking down steps without hopping). Farther = falling.")]
+        public float GroundSnapDistance = 0.35f;
+        [Tooltip("Contact may drop out this long (stair lips, edges) before the body counts as falling and its step is cancelled.")]
+        public float GroundedGraceTime = 0.1f;
+        [Tooltip("Highest stair step the body walks up (CharacterController.stepOffset).")]
+        public float StepOffset = 0.35f;
+        [Tooltip("Steepest walkable slope in degrees (CharacterController.slopeLimit).")]
+        [Range(0f, 89f)] public float SlopeLimit = 45f;
+        [Tooltip("Layers that count as ground for the snap probe.")]
+        public LayerMask GroundLayers = Physics.DefaultRaycastLayers;
+
         [Header("View")]
         public float CameraHeight = 1.65f;
         public float CameraFOV = 75f;

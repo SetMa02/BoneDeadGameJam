@@ -177,42 +177,44 @@ namespace Bonedead
     {
         static readonly RaycastHit[] hits = new RaycastHit[16];
         static readonly Collider[] overlaps = new Collider[16];
+        const float ContactGap = 0.02f; // stop just short of a surface, so the spot does not touch it
 
         /// Null if the item at `target` can be picked up from `head`, else the reason.
-        public static string CheckPickup(Vector3 head, Vector3 target, float maxDistance, Collider ignore = null)
+        public static string CheckPickup(Vector3 head, Vector3 target, float maxDistance, Collider ignore = null, int mask = Physics.DefaultRaycastLayers)
         {
             if (Vector3.Distance(head, target) > maxDistance) return "Too far away";
-            if (Blocked(head, target, ignore)) return "Something is in the way";
+            if (Blocked(head, target, ignore, mask)) return "Something is in the way";
             return null;
         }
 
-        /// A free spot in front of the body for a dropped item, not inside or behind a wall.
-        public static bool TryFindDropSpot(Vector3 head, Vector3 bodyPos, Vector3 forward, float distance, float height, out Vector3 spot, Collider ignore = null)
+        /// Where an item of `radius` dropped from `origin` along `direction` may appear: `distance` ahead, or just short
+        /// of the first obstacle the item's sphere would touch. False if that leaves less than `minDistance` or the spot
+        /// is not free (walls, floor, the body itself). The sweep skips `body`, since the origin is inside it.
+        public static bool TryFindDropSpot(Vector3 origin, Vector3 direction, float distance, float minDistance, float radius,
+            out Vector3 spot, Collider body = null, int mask = Physics.DefaultRaycastLayers)
         {
-            foreach (float d in new[] { distance, distance * 0.6f })
-                foreach (float angle in new[] { 0f, -45f, 45f, -90f, 90f })
-                {
-                    spot = bodyPos + Quaternion.Euler(0f, angle, 0f) * forward * d;
-                    spot.y = bodyPos.y + height;
-                    if (!Blocked(head, spot, ignore) && !Overlaps(spot, 0.25f, ignore)) return true;
-                }
+            direction.Normalize();
+            float free = distance;
+            // A collider the sphere already overlaps at the origin comes back at distance 0, so a head inside a wall fails too.
+            int n = Physics.SphereCastNonAlloc(origin, radius, direction, hits, distance, mask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+                if (hits[i].collider != body) free = Mathf.Min(free, hits[i].distance - ContactGap);
+
+            spot = origin + direction * free;
+            // The body is checked by its bounds: overlap queries do not report a CharacterController.
+            bool clearOfBody = body == null || !body.bounds.Intersects(new Bounds(spot, Vector3.one * (2f * radius)));
+            if (free >= minDistance && clearOfBody && Physics.OverlapSphereNonAlloc(spot, radius, overlaps, mask, QueryTriggerInteraction.Ignore) == 0)
+                return true;
             spot = default;
             return false;
         }
 
         // Triggers never block; `ignore` is the chimera's own body (rays from the head start inside it).
-        static bool Blocked(Vector3 from, Vector3 to, Collider ignore)
+        static bool Blocked(Vector3 from, Vector3 to, Collider ignore, int mask)
         {
             Vector3 dir = to - from;
-            int n = Physics.RaycastNonAlloc(from, dir.normalized, hits, dir.magnitude, ~0, QueryTriggerInteraction.Ignore);
+            int n = Physics.RaycastNonAlloc(from, dir.normalized, hits, dir.magnitude, mask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++) if (hits[i].collider != ignore) return true;
-            return false;
-        }
-
-        static bool Overlaps(Vector3 at, float radius, Collider ignore)
-        {
-            int n = Physics.OverlapSphereNonAlloc(at, radius, overlaps, ~0, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < n; i++) if (overlaps[i] != ignore) return true;
             return false;
         }
     }

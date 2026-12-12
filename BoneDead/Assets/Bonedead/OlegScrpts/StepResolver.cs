@@ -10,6 +10,7 @@ namespace Bonedead
     public sealed class Step
     {
         public StepDirection Direction;
+        public Side Side; // who took this turn (None in simple walk)
         public float Multiplier;
         public float Remaining;
         public float Speed;
@@ -76,6 +77,8 @@ namespace Bonedead
         public int AcceptedCount { get; private set; }
         public int RejectCount { get; private set; }
         public bool TurnConflict => leftTurnHeld && rightTurnHeld;
+        /// Set by the motor every frame. New steps need ground; losing it cancels the step in progress.
+        public bool Grounded { get; private set; } = true;
 
         /// Deadline for the partner's next step to keep the chain (server time); -inf when no chain.
         public double ChainDeadline => lastAcceptTime + config.CadenceWindow;
@@ -134,7 +137,7 @@ namespace Bonedead
         // cadence chain speeds them up); the moment they stop holding the same key, the body stops.
         void UpdateHeldWalk()
         {
-            var dir = active && !TurnConflict ? HeldTogether : StepDirection.None;
+            var dir = active && !TurnConflict && Grounded ? HeldTogether : StepDirection.None;
             if (dir == StepDirection.None)
             {
                 Current = null;
@@ -158,6 +161,21 @@ namespace Bonedead
                 Stall(now, "Turn conflict");
                 AngularVelocity = 0f;
             }
+        }
+
+        /// Losing footing: the rest of the current step and any queued step are dropped and the chain speed resets.
+        /// The started step stays a spent turn; a queued step never started, so its player gets the turn back.
+        /// Nothing is replayed on landing.
+        public void SetGrounded(bool grounded)
+        {
+            if (Grounded && !grounded)
+            {
+                if (buffered.Count > 0 && mode == StepMode.Alternating) ExpectedSide = buffered.Peek().Side;
+                buffered.Clear();
+                Current = null;
+                ResetChain();
+            }
+            Grounded = grounded;
         }
 
         /// Resolves commands whose conflict window has closed and updates turning.
@@ -207,6 +225,7 @@ namespace Bonedead
         {
             if (!active) { Reject(command.Side, "Session not active"); return; }
             if (TurnConflict) { Reject(command.Side, "Turn conflict"); return; }
+            if (!Grounded) { Reject(command.Side, "Not on the ground"); return; }
             if (ExpectedSide != Side.None && command.Side != ExpectedSide) { Reject(command.Side, "Not your step"); return; }
             if (Current != null && buffered.Count >= config.MaxPendingSteps) { Reject(command.Side, "Step buffer full"); return; }
             Accept(command);
@@ -227,7 +246,7 @@ namespace Bonedead
             LastAcceptedSeq = command.Seq;
             AcceptedCount++;
 
-            var step = new Step { Direction = command.Direction, Remaining = config.StepDistance };
+            var step = new Step { Direction = command.Direction, Side = command.Side, Remaining = config.StepDistance };
             SetMultiplier(step, multiplier);
             if (Current == null) Current = step;
             else buffered.Enqueue(step);
