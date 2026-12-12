@@ -1,0 +1,52 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5a78e04932ca81046b82751eca50c035, type: 3}
+  m_Name: HarpyConfig
+  m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.HarpyConfig
+  Health: 90
+  DamageTakenWhileAttacking: 2
+  DetectionRadius: 12
+  LoseTargetRadius: 18
+  ViewAngle: 35
+  ObstacleLayers:
+    serializedVersion: 2
+    m_Bits: 4294967291
+  HoverHeight: 1
+  PreferredDistance: 6
+  FlySpeed: 3.5
+  OrbitSpeed: 50
+  BobHeight: 0.25
+  BobRate: 1.6
+  FallSpeed: 5
+  AttackDamage: 12
+  DiveRange: 10
+  WindupDuration: 0.9
+  DiveSpeed: 11
+  DiveMaxTime: 1.5
+  AttackReach: 1.4
+  RecoveryDuration: 1.5
+  AttackCooldown: 2
+  FirstAttackDelay: 1.5
+  HurtDuration: 0.35
+  IdleCryInterval: {x: 4, y: 9}
+  Picture: {fileID: 21300000, guid: 78e8365bd4c6c944090d84d9fb2a195d, type: 3}
+  HurtTint: {r: 1, g: 0.55, b: 0.55, a: 1}
+  WindupTint: {r: 1, g: 0.7, b: 0.7, a: 1}
+  SilhouetteColor: {r: 0.02, g: 0.02, b: 0.03, a: 1}
+  RevealTime: 0.6
+  FlapAmount: 0.06
+  FlapRate: 5
+  DiveLean: 18
+  WindupShake: 0.05
+  DeathDuration: 2
+  FadeDelay: 0.6
+  FadeDuration: 1.2

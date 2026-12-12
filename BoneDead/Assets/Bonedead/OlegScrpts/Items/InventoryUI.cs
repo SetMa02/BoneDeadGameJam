@@ -4,6 +4,8 @@ namespace Bonedead
 {
     /// Local inventory window (Tab) and the "E - Pick up" prompt: the shared grid (4x4 by default, one item
     /// per cell) in the middle, P1's weapon slot on its left, P2's weapon slot and the drop slot on its right.
+    /// The players' own pockets (keys 1-2) are always on screen at the bottom: P1's left, P2's right;
+    /// with the window open they take mouse clicks like any slot.
     /// Click an item to take it, click a slot to put it there (swap if occupied); right-click cancels.
     /// The window is only a view + request sender: it reads the server's slots every frame, so the
     /// partner's changes show at once, and a rejected request leaves the item where it was.
@@ -42,12 +44,54 @@ namespace Bonedead
                 return;
             }
             EnsureStyles();
+            Scale();
             if (input.InventoryOpen) DrawWindow(inventory);
             else
             {
                 selectedSlot = -1;
                 DrawPrompt(inventory);
             }
+            DrawPockets(inventory, SessionController.Instance.LocalSide);
+            if (input.InventoryOpen) DrawHeld(inventory);
+        }
+
+        float k; // UI scale: narrow screens shrink instead of overlapping
+
+        void Scale()
+        {
+            k = Mathf.Min(Screen.height / 720f, Screen.width / 1280f);
+            small.fontSize = Mathf.Max(9, Mathf.RoundToInt(13f * k)); // text shrinks with the slots on small screens
+            center.fontSize = Mathf.Max(9, Mathf.RoundToInt(15f * k));
+            caption = 22f * k;
+        }
+
+        /// Both players' pockets, bottom corners: P1 left, P2 right; the key number under your own.
+        void DrawPockets(InventoryNetwork inventory, Side mine)
+        {
+            float size = slotSize * k, gap = 8f * k, margin = 28f * k;
+            float y = Screen.height - size - 96f * k;
+            float width = Inventory.PocketsPerPlayer * size + (Inventory.PocketsPerPlayer - 1) * gap;
+            foreach (var owner in new[] { Side.Left, Side.Right })
+            {
+                float x = owner == Side.Left ? margin : Screen.width - margin - width;
+                bool own = owner == mine;
+                Label(new Rect(x - 20, y - 24f * k, width + 40, 22f * k), owner == Side.Left ? "P1 POCKETS" : "P2 POCKETS", own ? Gold : Color.white);
+                for (int n = 0; n < Inventory.PocketsPerPlayer; n++, x += size + gap)
+                    SlotAt(inventory, mine, Inventory.Pocket(owner, n), new Rect(x, y, size, size));
+            }
+        }
+
+        // The taken item follows the cursor (drawn last, over every slot).
+        void DrawHeld(InventoryNetwork inventory)
+        {
+            var selected = selectedSlot >= 0 ? inventory.SlotItem(selectedSlot) : ItemInstance.None;
+            if (selectedSlot < 0 || !(inventory.Def(selected)?.Icon is Sprite held)) return;
+            float size = slotSize * k;
+            var m = Event.current.mousePosition;
+            var old = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, 0.8f);
+            GUI.DrawTexture(new Rect(m.x - size * 0.35f, m.y - size * 0.35f, size * 0.7f, size * 0.7f), held.texture, ScaleMode.ScaleToFit);
+            GUI.color = old;
         }
 
         void EnsureStyles()
@@ -77,10 +121,6 @@ namespace Bonedead
             // The selected item left its slot (partner moved it, or the server answered): drop the selection.
             if (selectedSlot >= 0 && inventory.SlotItem(selectedSlot).Id != selectedId) selectedSlot = -1;
 
-            float k = Mathf.Min(Screen.height / 720f, Screen.width / 1280f); // narrow screens: shrink instead of overlapping
-            small.fontSize = Mathf.Max(9, Mathf.RoundToInt(13f * k)); // text shrinks with the slots on small screens
-            center.fontSize = Mathf.Max(9, Mathf.RoundToInt(15f * k));
-            caption = 22f * k;
             float size = slotSize * k, gap = 6f * k, blockGap = 44f * k;
             int cols = inventory.GridColumns, cells = inventory.CellCount, rows = (cells + cols - 1) / cols;
             float gridW = cols * size + (cols - 1) * gap, gridH = rows * size + (rows - 1) * gap;
@@ -106,18 +146,9 @@ namespace Bonedead
             var selected = selectedSlot >= 0 ? inventory.SlotItem(selectedSlot) : ItemInstance.None;
             string text = selectedSlot >= 0
                 ? $"Holding: {inventory.Def(selected)?.DisplayName} #{selected.Id} (from {inventory.SlotName(selectedSlot)})\nClick a green slot to put it there (occupied = swap). Right-click: cancel."
-                : $"Click an item to take it. All {inventory.CellCount} cells are shared; only YOUR weapon slot can change.\nTab / Esc: close. W/S and turning still work.";
+                : $"Click an item to take it. All {inventory.CellCount} cells are shared; your weapon and pockets (bottom, keys 1-2) are yours only.\nTab / Esc: close. W/S and turning still work.";
             if (Time.unscaledTime - inventory.LastMessageTime < 4f) text += "\n" + inventory.LastMessage;
             GUI.Label(new Rect(panel.x + 8, panel.y + 6, panel.width - 16, panel.height - 12), text, center);
-
-            // The taken item follows the cursor.
-            if (selectedSlot >= 0 && inventory.Def(selected)?.Icon is Sprite held)
-            {
-                var old = GUI.color;
-                GUI.color = new Color(1f, 1f, 1f, 0.8f);
-                GUI.DrawTexture(new Rect(e.mousePosition.x - size * 0.35f, e.mousePosition.y - size * 0.35f, size * 0.7f, size * 0.7f), held.texture, ScaleMode.ScaleToFit);
-                GUI.color = old;
-            }
         }
 
         void SlotAt(InventoryNetwork inventory, Side mine, int slot, Rect r)
@@ -142,6 +173,13 @@ namespace Bonedead
                 Label(new Rect(r.x - 40, r.yMax + 2, r.width + 80, caption), partnersWeapon ? "LOCKED" : "YOUR WEAPON", partnersWeapon ? Invalid : Gold);
                 if (partnersWeapon) Fill(window, Locked);
             }
+            else if (Inventory.IsPocket(slot))
+            {
+                bool own = Inventory.PocketOwner(slot) == mine;
+                int key = (slot - Inventory.FirstPocket) % Inventory.PocketsPerPlayer + 1;
+                Label(new Rect(r.x - 10, r.yMax + 2, r.width + 20, caption), own ? $"[{key}]" : "locked", own ? Gold : Invalid);
+                if (!own) Fill(window, Locked);
+            }
 
             if (selectedSlot >= 0 && !isSource)
             {
@@ -151,7 +189,7 @@ namespace Bonedead
             }
             if (isSource) Outline(r, Color.yellow, 3f);
 
-            if (!GUI.Button(r, GUIContent.none, GUIStyle.none)) return;
+            if (!input.InventoryOpen || !GUI.Button(r, GUIContent.none, GUIStyle.none)) return; // closed: view only
             if (selectedSlot < 0)
             {
                 if (!item.IsEmpty && Inventory.CanUse(mine, slot)) { selectedSlot = slot; selectedId = item.Id; }

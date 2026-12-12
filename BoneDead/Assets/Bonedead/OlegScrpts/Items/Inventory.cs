@@ -2,22 +2,27 @@ using UnityEngine;
 
 namespace Bonedead
 {
-    /// Server-side inventory logic of the chimera: a weapon slot per player plus one shared grid of cells
-    /// (4x4 by default, one item per cell). Layout: [0] P1 weapon (Left hand), [1] P2 weapon (Right hand),
-    /// then the cells row by row. Pure C# (no networking) so every rule is unit-testable.
-    /// Rights: a player may use ANY cell, but only their OWN weapon slot; the partner's is view-only.
+    /// Server-side inventory logic of the chimera: per player a weapon slot and 2 personal pockets (keys 1-2),
+    /// plus one shared grid of cells (4x4 by default, one item per cell). Layout: [0] P1 weapon (Left hand),
+    /// [1] P2 weapon (Right hand), [2..3] P1 pockets, [4..5] P2 pockets, then the cells row by row.
+    /// Pure C# (no networking) so every rule is unit-testable.
+    /// Rights: a player may use ANY cell, but only their OWN weapon slot and pockets; the partner's are view-only.
     /// Every operation is all-or-nothing: null = done, otherwise a player-facing reason and no change.
     /// Requests name the items they expect in both slots, so a slot that changed meanwhile is never mis-used.
     public sealed class Inventory
     {
-        public const int LeftWeapon = 0, RightWeapon = 1, FirstPocket = 2;
+        public const int LeftWeapon = 0, RightWeapon = 1, FirstPocket = 2, PocketsPerPlayer = 2,
+            FirstCell = FirstPocket + 2 * PocketsPerPlayer;
 
         public readonly ItemInstance[] Slots;
 
-        public Inventory(int cells) => Slots = new ItemInstance[FirstPocket + cells];
+        public Inventory(int cells) => Slots = new ItemInstance[FirstCell + cells];
 
-        public int Cells => Slots.Length - FirstPocket;
-        public static int Cell(int n) => FirstPocket + n;
+        public int Cells => Slots.Length - FirstCell;
+        public static int Cell(int n) => FirstCell + n;
+        public static int Pocket(Side owner, int n) => FirstPocket + (owner == Side.Right ? PocketsPerPlayer : 0) + n;
+        public static bool IsPocket(int slot) => slot >= FirstPocket && slot < FirstCell;
+        public static Side PocketOwner(int slot) => slot < FirstPocket + PocketsPerPlayer ? Side.Left : Side.Right;
 
         public static int WeaponSlot(Side side) => side == Side.Left ? LeftWeapon : RightWeapon;
         public static bool IsWeaponSlot(int slot) => slot == LeftWeapon || slot == RightWeapon;
@@ -27,13 +32,27 @@ namespace Bonedead
         public ItemInstance Left => Slots[LeftWeapon];
         public ItemInstance Right => Slots[RightWeapon];
 
-        /// Whether `side` may take from / put into this slot: any pocket, or their own weapon slot.
-        public static bool CanUse(Side side, int slot) => side != Side.None && (!IsWeaponSlot(slot) || slot == WeaponSlot(side));
+        /// Whether `side` may take from / put into this slot: any cell, or their own weapon slot and pockets.
+        public static bool CanUse(Side side, int slot) =>
+            side != Side.None && (IsWeaponSlot(slot) ? slot == WeaponSlot(side) : !IsPocket(slot) || PocketOwner(slot) == side);
+
+        static string Locked(int slot) => IsPocket(slot) ? "That is your partner's pocket - view only" : "That is your partner's weapon - view only";
+
+        /// Key 1/2: pocket `n` <-> own hand. A full pocket goes to the hand (the weapon in it back to the pocket);
+        /// an empty pocket takes the hand's item. False when both are empty.
+        public static bool QuickSwap(Side side, int n, ItemInstance pocketItem, ItemInstance handItem, out int from, out int to)
+        {
+            int pocket = Pocket(side, n), hand = WeaponSlot(side);
+            if (!pocketItem.IsEmpty) { from = pocket; to = hand; return true; }
+            if (!handItem.IsEmpty) { from = hand; to = pocket; return true; }
+            from = to = -1;
+            return false;
+        }
 
         /// First free cell, row by row.
         public int FreeCell()
         {
-            for (int i = FirstPocket; i < Slots.Length; i++)
+            for (int i = FirstCell; i < Slots.Length; i++)
                 if (Slots[i].IsEmpty) return i;
             return -1;
         }
@@ -69,7 +88,8 @@ namespace Bonedead
             if (side == Side.None) return "Not in this session";
             if (!IsValid(from) || !IsValid(to)) return "No such slot";
             if (from == to) return "Same slot";
-            if (!CanUse(side, from) || !CanUse(side, to)) return "That is your partner's weapon - view only";
+            if (!CanUse(side, from)) return Locked(from);
+            if (!CanUse(side, to)) return Locked(to);
             var moving = Slots[from];
             var target = Slots[to];
             if (moving.IsEmpty || moving.Id != expectedFrom || target.Id != expectedTo) return "That slot has changed - try again";
@@ -84,7 +104,8 @@ namespace Bonedead
         public string CheckDrop(Side side, int slot, uint expectedId)
         {
             if (!IsValid(slot)) return "No such slot";
-            if (IsWeaponSlot(slot)) return CanUse(side, slot) ? "Put the weapon in the inventory first" : "That is your partner's weapon - view only";
+            if (IsWeaponSlot(slot)) return CanUse(side, slot) ? "Put the weapon in the inventory first" : Locked(slot);
+            if (!CanUse(side, slot)) return Locked(slot);
             if (Slots[slot].IsEmpty || Slots[slot].Id != expectedId) return "That slot has changed - try again";
             return null;
         }
