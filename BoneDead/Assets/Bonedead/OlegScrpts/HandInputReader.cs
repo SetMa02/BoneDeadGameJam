@@ -178,7 +178,7 @@ namespace Bonedead
             int before = Combo.Progress;
             bool cast = Combo.Feed(key, Time.unscaledTimeAsDouble);
             var at = SharedBody.Instance.Head.position;
-            GameFeel.Play(cast || Combo.Progress > before ? FeelCue.ComboKey : FeelCue.ComboFail, at, side);
+            GameFeel.Play(cast ? FeelCue.ComboDone : Combo.Progress > before ? FeelCue.ComboKey : FeelCue.ComboFail, at, side);
             if (cast) inventory.RequestCast();
         }
 

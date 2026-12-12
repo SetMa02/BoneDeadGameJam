@@ -170,6 +170,22 @@ namespace Bonedead
             return null;
         }
 
+        /// Starts drinking the potion in this hand; the effect comes when Strike begins (StrikeCount).
+        public string TryDrink(double now)
+        {
+            if (item == null || !item.IsPotion) return "No potion in this hand";
+            if (!IsIdle) return "Hand is busy";
+            Spell = null;
+            Power = 1f;
+            strikeTime = item.Behaviour.StrikeTime;
+            Enter(HandAction.Windup, now + item.Behaviour.DrinkTime);
+            return null;
+        }
+
+        /// A potion in hand is drunk only when it would restore something.
+        public static bool PotionWanted(ItemKind kind, float health, float maxHealth, float mana, float maxMana) =>
+            kind == ItemKind.HealthPotion ? health < maxHealth : kind == ItemKind.ManaPotion && mana < maxMana;
+
         /// Cuts a channel (Heal) short: straight to Recovery.
         public void Interrupt(double now)
         {

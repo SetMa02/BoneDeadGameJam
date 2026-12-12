@@ -8,6 +8,8 @@ namespace Bonedead
     {
         Footstep, SwordSwing, SwordHit, ShieldBlock, PlayerHurt, BarrierHit,
         SpellCast, FireballBurst, ComboKey, ComboFail, ZombieWindup, ZombieDeath, Pickup,
+        // Appended only (the numbers are stored in FeelConfig.asset).
+        FireballCast, BarrierCast, HealCast, PotionDrink, ComboDone,
     }
 
     [System.Serializable]

@@ -15,7 +15,8 @@ MonoBehaviour:
   Id: 3
   DisplayName: Spellbook
   Kind: 3
-  Icon: {fileID: 21300000, guid: 5b4859ad2888d434b968664d855eb887, type: 3}
-  LeftHandSprite: {fileID: 21300000, guid: 9b1f1a168969bb848867f4d0aefc7bf1, type: 3}
-  RightHandSprite: {fileID: 21300000, guid: 61764b3b8e4b1a04eaef08f21e4d8fba, type: 3}
+  Icon: {fileID: 21300000, guid: a265970d13ee1df40b56f44125e0d802, type: 3}
+  LeftHandSprite: {fileID: 21300000, guid: a265970d13ee1df40b56f44125e0d802, type: 3}
+  RightHandSprite: {fileID: 21300000, guid: a265970d13ee1df40b56f44125e0d802, type: 3}
   Behaviour: {fileID: 11400000, guid: ecdac5e8c5ed88c48a73ef63c7d7ffa5, type: 2}
+  HandScale: 1

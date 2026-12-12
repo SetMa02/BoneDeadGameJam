@@ -42,18 +42,19 @@ namespace Bonedead
                     if (rig != null) rig.AddTrauma(c.FireballBurstTrauma * Mathf.Clamp01(1f - Vector3.Distance(rig.transform.position, position) / c.FireballShakeRange));
                     break;
             }
-            PlaySound(c, cue, position, strength);
+            string sound = PlaySound(c, cue, position);
             Played?.Invoke(cue, position, side, strength);
-            if (log) Debug.Log($"[Bonedead] Feel {cue} {side} x{strength:0.##} trauma {(rig != null ? rig.Trauma : 0f):0.00}");
+            if (log) Debug.Log($"[Bonedead] Feel {cue} {side} x{strength:0.##} trauma {(rig != null ? rig.Trauma : 0f):0.00} sound {sound ?? "-"}");
         }
 
-        static void PlaySound(FeelConfig c, FeelCue cue, Vector3 position, float strength)
+        // Returns the clip played (null: this cue has none).
+        static string PlaySound(FeelConfig c, FeelCue cue, Vector3 position)
         {
             foreach (var entry in c.Sounds)
             {
                 if (entry.Cue != cue || entry.Clips == null || entry.Clips.Length == 0) continue;
                 var clip = entry.Clips[Random.Range(0, entry.Clips.Length)];
-                if (clip == null) return;
+                if (clip == null) return null;
                 var listener = Object.FindAnyObjectByType<AudioListener>();
                 var go = new GameObject($"Sfx {cue}");
                 go.transform.position = entry.AtListener && listener != null ? listener.transform.position : position;
@@ -64,8 +65,9 @@ namespace Bonedead
                 source.spatialBlend = entry.AtListener ? 0f : 1f;
                 source.Play();
                 Object.Destroy(go, clip.length / Mathf.Max(0.1f, source.pitch) + 0.1f);
-                return;
+                return clip.name;
             }
+            return null;
         }
 
         /// Camera shake for this much trauma at this time: smooth noise, strength = trauma squared.

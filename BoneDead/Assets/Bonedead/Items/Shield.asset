@@ -19,3 +19,4 @@ MonoBehaviour:
   LeftHandSprite: {fileID: 21300000, guid: 0686e85d737d210479d98b51637668c0, type: 3}
   RightHandSprite: {fileID: 21300000, guid: 4bfb00dcd85bbc640a26f665b62ca8ed, type: 3}
   Behaviour: {fileID: 11400000, guid: ea77cf6ee8a4b7d489ad86103577e6d3, type: 2}
+  HandScale: 1

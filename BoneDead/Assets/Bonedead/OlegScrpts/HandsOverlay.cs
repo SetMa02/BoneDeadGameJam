@@ -108,7 +108,8 @@ namespace Bonedead
             if (image.sprite != sprite)
             {
                 image.sprite = sprite;
-                image.rectTransform.sizeDelta = new Vector2(ItemHeight * sprite.rect.width / sprite.rect.height, ItemHeight);
+                float itemHeight = ItemHeight * def.HandScale;
+                image.rectTransform.sizeDelta = new Vector2(itemHeight * sprite.rect.width / sprite.rect.height, itemHeight);
             }
 
             float mirror = side == Side.Left ? 1f : -1f;
@@ -145,6 +146,11 @@ namespace Bonedead
         {
             float swing = Mathf.Lerp(0.6f, 1.3f, power);
             angle = 0f; scale = 1f;
+            if (kind == ItemKind.HealthPotion || kind == ItemKind.ManaPotion)
+            {
+                if (action == HandAction.Windup || action == HandAction.Strike) { angle = 55f; scale = 1.2f; } // tipped up to drink
+                return;
+            }
             if (kind == ItemKind.Spellbook)
             {
                 if (action == HandAction.Windup) { angle = 8f; scale = 1.15f; }
@@ -182,7 +188,7 @@ namespace Bonedead
             float handAngle = (isLeft ? LeftRotation : RightRotation) - pose.x * input.Config.MaxTilt;
 
             ItemPose(action, 0f, inventory.HandDef(side).Kind, out float itemAngle, out float scale);
-            float itemH = ItemHeight * scale, itemW = itemH * sprite.rect.width / sprite.rect.height;
+            float itemH = ItemHeight * inventory.HandDef(side).HandScale * scale, itemW = itemH * sprite.rect.width / sprite.rect.height;
             Vector2 itemPivot = new Vector2(hand.x * 0.5f * mirror, hand.y) + new Vector2(ItemOffset.x * mirror, ItemOffset.y);
             Vector2 centre = itemPivot + Rotate(new Vector2(0f, itemH * 0.5f), itemAngle * mirror);
             Vector2 onCanvas = pivot + Rotate(centre, handAngle);

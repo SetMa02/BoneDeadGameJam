@@ -73,6 +73,12 @@ namespace Bonedead
             Debug.Log($"[Bonedead] Chimera hit by {source}: {damage:0.#} (magic took {absorbed:0.#}) -> HP {health:0.#}/{maxHealth:0}, magic {magic:0.#}");
         }
 
+        public void RestoreMana(float amount)
+        {
+            if (!IsServer) return;
+            Mana.Value = Mathf.Min(maxMana, Mana.Value + amount);
+        }
+
         public void Heal(float amount, bool log = true)
         {
             if (!IsServer) return;

@@ -17,6 +17,12 @@ namespace Bonedead
         [Tooltip("After an attack (Attack Recovery), or after lowering the shield. The item cannot be swapped until Idle.")]
         public float RecoveryTime = 0.4f;
 
+        [Header("Potion (drunk by itself once it is in a hand)")]
+        [Tooltip("HP (health potion) or mana (mana potion) restored.")]
+        public float RestoreAmount = 50f;
+        [Tooltip("Seconds of drinking (the hand is busy) before it takes effect.")]
+        public float DrinkTime = 0.9f;
+
         [Header("Sword: swipe")]
         [Tooltip("Hand travel (pose units) a swing needs; less is mouse jitter, not an attack.")]
         public float MinSwipeDistance = 0.35f;

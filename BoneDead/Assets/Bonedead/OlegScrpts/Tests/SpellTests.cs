@@ -130,6 +130,30 @@ namespace Bonedead.Tests
         }
 
         [Test]
+        public void PotionIsDrunkOnceWhenItWouldHelp()
+        {
+            var potion = Make<ItemDefinition>();
+            potion.Kind = ItemKind.HealthPotion;
+            potion.Behaviour = Make<ItemBehaviourConfig>();
+            potion.Behaviour.DrinkTime = 0.9f;
+            Assert.IsTrue(potion.Equippable && potion.IsPotion);
+            Assert.IsFalse(HandActionMachine.PotionWanted(ItemKind.HealthPotion, 100f, 100f, 0f, 100f), "full HP: keep it");
+            Assert.IsTrue(HandActionMachine.PotionWanted(ItemKind.HealthPotion, 60f, 100f, 100f, 100f));
+            Assert.IsTrue(HandActionMachine.PotionWanted(ItemKind.ManaPotion, 100f, 100f, 99f, 100f));
+            Assert.IsFalse(HandActionMachine.PotionWanted(ItemKind.Sword, 1f, 100f, 1f, 100f));
+
+            Assert.IsNotNull(hand.TryDrink(0), "a book is not drunk");
+            hand.SetItem(potion);
+            Assert.IsNull(hand.TryDrink(0));
+            Assert.AreEqual("Hand is busy", hand.TryDrink(0.1));
+            hand.Tick(0.89);
+            Assert.AreEqual(0, hand.StrikeCount, "takes the whole DrinkTime");
+            hand.Tick(0.91);
+            Assert.AreEqual(1, hand.StrikeCount);
+            Assert.IsNull(hand.Spell, "not mistaken for a spell");
+        }
+
+        [Test]
         public void FireballStopsAtAWallAndIgnoresTheCaster()
         {
             var caster = GameObject.CreatePrimitive(PrimitiveType.Capsule);

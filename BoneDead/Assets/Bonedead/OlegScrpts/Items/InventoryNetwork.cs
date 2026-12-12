@@ -58,6 +58,22 @@ namespace Bonedead
             Publish();
             foreach (var point in FindObjectsByType<ItemSpawnPoint>(FindObjectsSortMode.InstanceID))
                 if (point.Item != null) SpawnWorldItem(NewInstance(point.Item), point.transform.position, Vector3.zero);
+            GiveStartItems();
+        }
+
+        // Test aid (host): "-startItems HealthPotion,ManaPotion" puts these straight into the pockets.
+        void GiveStartItems()
+        {
+            var args = System.Environment.GetCommandLineArgs();
+            int i = System.Array.IndexOf(args, "-startItems");
+            if (i < 0 || i + 1 >= args.Length) return;
+            foreach (var name in args[i + 1].Split(','))
+            {
+                var def = System.Array.Find(config.Items, d => d != null && d.name == name);
+                string error = def == null ? "unknown item" : inventory.TryAdd(NewInstance(def), Side.Left);
+                Debug.Log($"[Bonedead] Start item {name}: {error ?? "in a pocket"}");
+            }
+            Publish();
         }
 
         public override void OnNetworkDespawn()
@@ -219,6 +235,8 @@ namespace Bonedead
             rightHand.Tick(now);
             TickChannel(leftHand, Side.Left, Time.deltaTime);
             TickChannel(rightHand, Side.Right, Time.deltaTime);
+            AutoDrink(leftHand, Side.Left, now);
+            AutoDrink(rightHand, Side.Right, now);
             ResolveStrikes(leftHand, ref leftStrikesDone, Side.Left);
             ResolveStrikes(rightHand, ref rightStrikesDone, Side.Right);
             PublishAction(LeftAction, leftHand, Side.Left);
@@ -233,6 +251,11 @@ namespace Bonedead
             if (hand.Spell != null)
             {
                 CastSpell(hand, side);
+                return;
+            }
+            if (hand.Item != null && hand.Item.IsPotion)
+            {
+                FinishDrink(hand, side);
                 return;
             }
             var sword = hand.Item != null ? hand.Item.Behaviour : null;
@@ -291,6 +314,31 @@ namespace Bonedead
                 return true;
             }
             return false;
+        }
+
+        // A potion in a hand is drunk by itself as soon as it would help (full HP / mana: it waits in the hand).
+        void AutoDrink(HandActionMachine hand, Side side, double now)
+        {
+            var health = ChimeraHealth.Instance;
+            if (hand.Item == null || !hand.Item.IsPotion || !hand.IsIdle || health == null) return;
+            if (!HandActionMachine.PotionWanted(hand.Item.Kind, health.Health.Value, health.MaxHealth, health.Mana.Value, health.MaxMana)) return;
+            if (hand.TryDrink(now) != null) return;
+            Debug.Log($"[Bonedead] {side} drinks {Name(inventory.Hand(side))}");
+            FeelNetwork.Send(FeelCue.PotionDrink, body.Head.position, side);
+        }
+
+        // The drink is done: restore, and the empty bottle is gone from the hand.
+        void FinishDrink(HandActionMachine hand, Side side)
+        {
+            var health = ChimeraHealth.Instance;
+            var potion = hand.Item;
+            string drunk = Name(inventory.Hand(side));
+            if (potion.Kind == ItemKind.HealthPotion) health?.Heal(potion.Behaviour.RestoreAmount, false);
+            else health?.RestoreMana(potion.Behaviour.RestoreAmount);
+            inventory.Remove(Inventory.WeaponSlot(side));
+            hand.SetItem(null);
+            Publish();
+            Debug.Log($"[Bonedead] {side} drank {drunk}: +{potion.Behaviour.RestoreAmount:0} {(potion.Kind == ItemKind.HealthPotion ? "HP" : "mana")} -> HP {health?.Health.Value:0.#}, mana {health?.Mana.Value:0.#}");
         }
 
         void PublishAction(NetworkVariable<HandAction> variable, HandActionMachine hand, Side side)
