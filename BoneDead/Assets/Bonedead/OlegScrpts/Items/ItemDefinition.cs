@@ -37,10 +37,17 @@ namespace Bonedead
         public Vector2 HeldBlockCenterRight = new Vector2(0.44f, 0.515f);
         [Tooltip("Shield: radius of that circle as a share of the picture's height.")]
         public float HeldBlockRadius = 0.35f;
+        [Tooltip("A sword in a held-hand picture: blade tip and guard in that picture (0..1, from its bottom-left). The swing trail runs between them.")]
+        public Vector2 HeldTipLeft = new Vector2(0.98f, 0.95f);
+        public Vector2 HeldGuardLeft = new Vector2(0.37f, 0.78f);
+        public Vector2 HeldTipRight = new Vector2(0.02f, 0.95f);
+        public Vector2 HeldGuardRight = new Vector2(0.58f, 0.77f);
 
         public Sprite HandSprite(Side side) => side == Side.Left ? LeftHandSprite : RightHandSprite;
         public Sprite HeldHand(Side side) => side == Side.Left ? HeldHandLeft : HeldHandRight;
         public Vector2 HeldBlockCenter(Side side) => side == Side.Left ? HeldBlockCenterLeft : HeldBlockCenterRight;
+        public Vector2 HeldTip(Side side) => side == Side.Left ? HeldTipLeft : HeldTipRight;
+        public Vector2 HeldGuard(Side side) => side == Side.Left ? HeldGuardLeft : HeldGuardRight;
 
         /// May go into a weapon slot (both hands use the same rule).
         public bool Equippable => Kind == ItemKind.Sword || Kind == ItemKind.Shield || Kind == ItemKind.Spellbook || IsPotion;

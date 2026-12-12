@@ -60,14 +60,16 @@ namespace Bonedead
         }
 
         /// Server: a hit that got past the physical shield. Magic soaks first, the rest is HP.
-        public void ApplyDamage(float damage, string source)
+        /// `magicAt`: a magic blow (the witch's bolt) - wounds the screen where it hit instead of claw marks.
+        public void ApplyDamage(float damage, string source, Vector3? magicAt = null)
         {
             if (!IsServer || damage <= 0f) return;
             float health = Health.Value, magic = MagicShield.Value;
             float absorbed = HealthPool.Apply(damage, ref health, ref magic);
             if (health < Health.Value) LastHealthDamageTime = NetworkManager.ServerTime.Time;
             if (absorbed > 0f) FeelNetwork.Send(FeelCue.BarrierHit, transform.position, Side.None, absorbed);
-            if (health < Health.Value) FeelNetwork.Send(FeelCue.PlayerHurt, transform.position, Side.None, Health.Value - health);
+            if (health < Health.Value)
+                FeelNetwork.Send(magicAt.HasValue ? FeelCue.MagicWound : FeelCue.PlayerHurt, magicAt ?? transform.position, Side.None, Health.Value - health);
             Health.Value = health;
             MagicShield.Value = magic;
             Debug.Log($"[Bonedead] Chimera hit by {source}: {damage:0.#} (magic took {absorbed:0.#}) -> HP {health:0.#}/{maxHealth:0}, magic {magic:0.#}");

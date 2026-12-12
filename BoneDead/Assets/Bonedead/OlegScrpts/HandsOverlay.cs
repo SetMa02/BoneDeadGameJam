@@ -113,6 +113,19 @@ namespace Bonedead
             fx.ClawMarks(Random.value < 0.5f ? -angle : angle - 180f);
         }
 
+        /// A round wound of blue fire on the screen where a magic blow at `world` hit (kept inside the middle of
+        /// the screen, so a bolt from the side or behind still lands in view).
+        public void MagicWound(Vector3 world)
+        {
+            var cam = Camera.main;
+            if (fx == null || cam == null || !handsRoot.activeInHierarchy) return;
+            Vector3 vp = cam.WorldToViewportPoint(world);
+            if (vp.z < 0.05f) vp = new Vector3(1f - vp.x, 1f - vp.y, 0f); // behind: the nearer screen side
+            Vector2 at = new Vector2(Mathf.Clamp(vp.x, 0.25f, 0.75f), Mathf.Clamp(vp.y, 0.3f, 0.7f));
+            var r = fx.rectTransform.rect;
+            fx.MagicWound(new Vector2(Mathf.Lerp(r.xMin, r.xMax, at.x), Mathf.Lerp(r.yMin, r.yMax, at.y)));
+        }
+
         /// A burst of sparks at a hand's item: its blade tip (sword hit) or its centre (shield block).
         public void Sparks(Side side, bool atTip, int count, Color color)
         {
@@ -122,11 +135,8 @@ namespace Bonedead
             if (def != null && def.HeldHand(side) != null)
             {
                 // No item picture: sparks on the shield circle of the held-hand picture.
-                var hand = (side == Side.Left ? leftImage : rightImage).rectTransform;
-                var hr = hand.rect;
-                Vector2 uv = def.HeldBlockCenter(side);
-                Vector2 at = new Vector2(Mathf.Lerp(hr.xMin, hr.xMax, uv.x), Mathf.Lerp(hr.yMin, hr.yMax, uv.y));
-                fx.Burst(fx.rectTransform.InverseTransformPoint(hand.TransformPoint(at)), count, color);
+                Vector2 uv = def.Kind == ItemKind.Sword ? def.HeldTip(side) : def.HeldBlockCenter(side);
+                fx.Burst(OnHand(side, uv), count, color);
                 return;
             }
             if (!image.enabled) return;
@@ -134,6 +144,48 @@ namespace Bonedead
             Vector2 local = atTip ? new Vector2(r.center.x, r.yMax) : r.center;
             fx.Burst(fx.rectTransform.InverseTransformPoint(image.rectTransform.TransformPoint(local)), count, color);
         }
+
+        // A point of the hand picture (0..1 from its bottom-left) in HandFx coordinates.
+        Vector2 OnHand(Side side, Vector2 uv)
+        {
+            var hand = (side == Side.Left ? leftImage : rightImage).rectTransform;
+            var r = hand.rect;
+            return fx.rectTransform.InverseTransformPoint(hand.TransformPoint(new Vector2(Mathf.Lerp(r.xMin, r.xMax, uv.x), Mathf.Lerp(r.yMin, r.yMax, uv.y))));
+        }
+
+        // A sword drawn in the hand picture is swung with the whole arm: this share of the item's swing angle.
+        const float HeldSwingShare = 0.5f;
+
+        // The hand picture holds the sword: the whole hand winds up and strikes (eased like an item picture),
+        // the swing sound plays, and the trail runs along the outer part of the drawn blade.
+        void SwingHeldSword(Side side, ItemDefinition def, ref ItemMotion motion)
+        {
+            var inventory = InventoryNetwork.Instance;
+            var action = inventory.ActionOf(side);
+            ItemPose(action, inventory.SwingPowerOf(side), def.Kind, out float angle, out _);
+            if (motion.Sprite != def.HeldHand(side)) motion = new ItemMotion { Angle = angle, Action = action, Sprite = def.HeldHand(side) };
+            if (motion.Action != action && action == HandAction.Strike)
+                GameFeel.Play(FeelCue.SwordSwing, SharedBody.Instance.Head.position, side, inventory.SwingPowerOf(side));
+            if (motion.Action != action && action == HandAction.Windup) GameFeel.SwordWindup(side);
+            if (logTrail && motion.Action == HandAction.Strike && action != HandAction.Strike)
+                Debug.Log($"[Bonedead] Trail {side}: {trailSamples} samples, tip moved {trailTravel:0} px");
+            if (action == HandAction.Strike && motion.Action != HandAction.Strike) { trailSamples = 0; trailTravel = 0f; }
+            motion.Action = action;
+            motion.Angle = Mathf.Lerp(motion.Angle, angle, 1f - Mathf.Exp(-(action == HandAction.Strike ? 30f : 14f) * Time.deltaTime));
+            var hand = (side == Side.Left ? leftImage : rightImage).rectTransform;
+            hand.localEulerAngles += new Vector3(0f, 0f, motion.Angle * HeldSwingShare * (side == Side.Left ? 1f : -1f)); // on top of the pose tilt
+            if (action != HandAction.Strike) return;
+            Vector2 tip = def.HeldTip(side), guard = def.HeldGuard(side), at = OnHand(side, tip);
+            if (trailSamples > 0) trailTravel += (at - lastTip).magnitude;
+            trailSamples++; lastTip = at;
+            fx.AddTrail(side, at, OnHand(side, Vector2.Lerp(guard, tip, GameFeel.Config.TrailInner)));
+        }
+
+        // Test aid ("-logFeel"): how much trail one strike of a held sword drew.
+        static readonly bool logTrail = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-logFeel") >= 0;
+        int trailSamples;
+        float trailTravel;
+        Vector2 lastTip;
 
         // Shows the item confirmed by the server in that hand (empty hand: no item picture) and
         // a simple pose for what the hand does: wind up, strike, recover, block.
@@ -143,6 +195,7 @@ namespace Bonedead
             var def = inventory != null ? inventory.HandDef(side) : null;
             var sprite = def != null && def.HeldHand(side) == null ? def.HandSprite(side) : null; // a held-hand picture already shows it
             image.enabled = sprite != null;
+            if (sprite == null && def != null && def.Kind == ItemKind.Sword && def.HeldHand(side) != null) SwingHeldSword(side, def, ref motion);
             if (sprite == null) return;
             if (image.sprite != sprite)
             {
@@ -157,6 +210,7 @@ namespace Bonedead
             if (motion.Sprite != sprite) motion = new ItemMotion { Angle = angle, Scale = scale, Action = action, Sprite = sprite };
             if (motion.Action != action && action == HandAction.Strike && def.Kind == ItemKind.Sword)
                 GameFeel.Play(FeelCue.SwordSwing, SharedBody.Instance.Head.position, side, inventory.SwingPowerOf(side));
+            if (motion.Action != action && action == HandAction.Windup && def.Kind == ItemKind.Sword) GameFeel.SwordWindup(side);
             motion.Action = action;
             float ease = 1f - Mathf.Exp(-(action == HandAction.Strike ? 30f : 14f) * Time.deltaTime);
             motion.Angle = Mathf.Lerp(motion.Angle, angle, ease);

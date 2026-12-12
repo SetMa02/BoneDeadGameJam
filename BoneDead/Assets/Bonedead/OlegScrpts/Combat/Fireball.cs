@@ -109,7 +109,7 @@ namespace Bonedead
             string result = "missed";
             if (body != null && body.IsSpawned && (body.Collider.ClosestPoint(center) - center).magnitude <= spell.BlastRadius)
             {
-                ChimeraHealth.Instance.ApplyDamage(spell.BlastDamage, source); // magic shield first, then HP
+                ChimeraHealth.Instance.ApplyDamage(spell.BlastDamage, source, center); // magic shield first, then HP; burns the screen
                 result = "hit the chimera";
             }
             Debug.Log($"[Bonedead] {source} fireball burst at {center.ToString("F2")} after {travelled:0.0} m (turned {Vector3.Angle(launchDirection, direction):0}°): {result}");

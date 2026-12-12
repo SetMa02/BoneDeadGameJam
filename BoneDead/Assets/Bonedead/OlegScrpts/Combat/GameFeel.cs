@@ -31,13 +31,21 @@ namespace Bonedead
                     rig?.AddTrauma(c.SwordHitTrauma * Mathf.Lerp(0.6f, 1f, strength));
                     hands?.Sparks(side, true, c.SwordSparkCount, c.SwordSparkColor);
                     break;
+                case FeelCue.SwordSwing:
+                    rig?.Sway(SwordSway(side, c.SwingYaw, c.SwingRoll) * Mathf.Lerp(0.6f, 1.2f, strength));
+                    break;
                 case FeelCue.ShieldBlock:
                     rig?.AddTrauma(c.ShieldBlockTrauma);
+                    rig?.Sway(new Vector3(-c.BlockPitch, 0f, (side == Side.Left ? -1f : 1f) * c.BlockRoll));
                     hands?.Sparks(side, false, c.ShieldSparkCount, c.ShieldSparkColor);
                     break;
                 case FeelCue.PlayerHurt:
                     rig?.AddTrauma(c.PlayerHurtTrauma * Mathf.Clamp(strength / 15f, 0.5f, 1.5f));
                     hands?.ClawMarks();
+                    break;
+                case FeelCue.MagicWound:
+                    rig?.AddTrauma(c.PlayerHurtTrauma * Mathf.Clamp(strength / 15f, 0.5f, 1.5f));
+                    hands?.MagicWound(position);
                     break;
                 case FeelCue.BarrierHit: rig?.AddTrauma(c.BarrierHitTrauma); break;
                 case FeelCue.Footstep: rig?.AddTrauma(c.FootstepTrauma); break;
@@ -45,7 +53,7 @@ namespace Bonedead
                     if (rig != null) rig.AddTrauma(c.FireballBurstTrauma * Mathf.Clamp01(1f - Vector3.Distance(rig.transform.position, position) / c.FireballShakeRange));
                     break;
             }
-            string sound = PlaySound(c, cue, position);
+            string sound = PlaySound(c, cue == FeelCue.MagicWound ? FeelCue.PlayerHurt : cue, position); // hurt sounds until it has its own
             Played?.Invoke(cue, position, side, strength);
             if (log) Debug.Log($"[Bonedead] Feel {cue} {side} x{strength:0.##} trauma {(rig != null ? rig.Trauma : 0f):0.00} sound {sound ?? "-"}");
         }
@@ -100,6 +108,21 @@ namespace Bonedead
             source.playOnAwake = false;
             voices[cue] = source;
             return source;
+        }
+
+        /// The view pulled by a sword swing of that hand: a left-hand strike sweeps right, a right-hand one left.
+        /// Negative yaw/roll for the windup's pull the other way.
+        public static Vector3 SwordSway(Side side, float yaw, float roll)
+        {
+            float toward = side == Side.Right ? -1f : 1f;
+            return new Vector3(0f, yaw * toward, -roll * toward);
+        }
+
+        /// The windup before a sword strike: the view leans back toward the raised sword.
+        public static void SwordWindup(Side side)
+        {
+            var c = Config;
+            SharedCameraRig.Instance?.Sway(SwordSway(side, -c.WindupYaw, -c.WindupYaw * 0.6f));
         }
 
         /// Camera shake for this much trauma at this time: smooth noise, strength = trauma squared.
