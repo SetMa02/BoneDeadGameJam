@@ -19,7 +19,7 @@ MonoBehaviour:
   ViewAngle: 35
   ObstacleLayers:
     serializedVersion: 2
-    m_Bits: 4294967291
+    m_Bits: 51
   HoverHeight: 1
   PreferredDistance: 6
   FlySpeed: 3.5

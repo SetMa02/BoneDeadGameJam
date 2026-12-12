@@ -29,7 +29,7 @@ MonoBehaviour:
   AttackReach: 2.6
   ObstacleLayers:
     serializedVersion: 2
-    m_Bits: 4294967291
+    m_Bits: 51
   HurtDuration: 0.2
   HurtInterruptsWindup: 1
   InterruptCooldown: 3
