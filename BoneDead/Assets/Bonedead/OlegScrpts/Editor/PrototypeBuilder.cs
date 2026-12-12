@@ -17,6 +17,9 @@ namespace Bonedead.EditorTools
         const string ScenePath = "Assets/Scenes/Prototype.unity";
         const string BuildPath = "Builds/Windows/Bonedead.exe";
         const string HandsFolder = "Assets/Bonedead/Art/Hands";
+        const string ItemsFolder = "Assets/Bonedead/Items";
+        const string ItemArtFolder = "Assets/Bonedead/Art/Items";
+        const string InventoryConfigPath = ItemsFolder + "/InventoryConfig.asset";
 
         [MenuItem("Bonedead/Rebuild Prototype Scene")]
         public static void BuildAll()
@@ -26,7 +29,9 @@ namespace Bonedead.EditorTools
             Directory.CreateDirectory($"{Root}/Generated");
             var config = LoadOrCreate<MovementConfig>($"{Root}/MovementConfig.asset");
             var mats = new Materials();
-            var bodyPrefab = CreateBodyPrefab(config);
+            var inventoryConfig = CreateItems();
+            var worldItemPrefab = CreateWorldItemPrefab(inventoryConfig);
+            var bodyPrefab = CreateBodyPrefab(config, inventoryConfig, worldItemPrefab);
             CreateScene(bodyPrefab, mats);
             ConfigurePlayer();
             AssetDatabase.SaveAssets();
@@ -48,7 +53,109 @@ namespace Bonedead.EditorTools
                 EditorApplication.Exit(1);
         }
 
-        static SharedBody CreateBodyPrefab(MovementConfig config)
+        // ---- Items: definitions, behaviour params, placeholder art. Existing assets/PNGs are kept as edited. ----
+
+        static InventoryConfig CreateItems()
+        {
+            Directory.CreateDirectory(ItemsFolder);
+            Directory.CreateDirectory(ItemArtFolder);
+            var sword = Definition("Sword", 1, ItemKind.Sword, LoadOrCreate<ItemBehaviourConfig>($"{ItemsFolder}/SwordBehaviour.asset"), DrawSword);
+            var shieldBehaviour = LoadOrCreate<ItemBehaviourConfig>($"{ItemsFolder}/ShieldBehaviour.asset", out bool newShield);
+            if (newShield) { shieldBehaviour.RecoveryTime = 0.25f; EditorUtility.SetDirty(shieldBehaviour); }
+            var shield = Definition("Shield", 2, ItemKind.Shield, shieldBehaviour, DrawShield);
+
+            var inventory = LoadOrCreate<InventoryConfig>(InventoryConfigPath);
+            if (inventory.Items == null || inventory.Items.Length == 0)
+            {
+                inventory.Items = new[] { sword, shield };
+                EditorUtility.SetDirty(inventory);
+            }
+            return inventory;
+        }
+
+        static ItemDefinition Definition(string name, ushort id, ItemKind kind, ItemBehaviourConfig behaviour, System.Func<float, float, bool, Color> draw)
+        {
+            var def = LoadOrCreate<ItemDefinition>($"{ItemsFolder}/{name}.asset", out bool created);
+            if (created)
+            {
+                def.Id = id;
+                def.DisplayName = name;
+                def.Kind = kind;
+                def.Behaviour = behaviour;
+            }
+            int w = kind == ItemKind.Sword ? 128 : 256;
+            int h = kind == ItemKind.Sword ? 512 : 256;
+            if (def.Icon == null) def.Icon = PlaceholderSprite($"{name}_Icon", w / 2, h / 2, (u, v) => draw(u, v, false));
+            if (def.LeftHandSprite == null) def.LeftHandSprite = PlaceholderSprite($"{name}_LeftHand", w, h, (u, v) => draw(u, v, false));
+            if (def.RightHandSprite == null) def.RightHandSprite = PlaceholderSprite($"{name}_RightHand", w, h, (u, v) => draw(1f - u, v, true));
+            EditorUtility.SetDirty(def);
+            return def;
+        }
+
+        // Placeholder pictures (u, v in 0..1). Replace the PNGs in Art/Items with real art any time.
+        static Color DrawSword(float u, float v, bool mirrored)
+        {
+            float x = Mathf.Abs(u - 0.5f);
+            if (v > 0.3f && v < 0.92f && x < 0.07f) return u < 0.5f ? new Color(0.9f, 0.92f, 0.95f) : new Color(0.65f, 0.68f, 0.72f);
+            if (v >= 0.92f && x < 0.07f * (1f - (v - 0.92f) / 0.08f)) return new Color(0.8f, 0.82f, 0.86f);
+            if (v > 0.25f && v <= 0.3f && x < 0.42f) return new Color(0.75f, 0.6f, 0.2f);
+            if (v > 0.06f && v <= 0.25f && x < 0.06f) return new Color(0.35f, 0.2f, 0.1f);
+            if (new Vector2(x, (v - 0.04f) * 4f).magnitude < 0.12f) return new Color(0.75f, 0.6f, 0.2f);
+            return Color.clear;
+        }
+
+        static Color DrawShield(float u, float v, bool mirrored)
+        {
+            float d = new Vector2(u - 0.5f, v - 0.5f).magnitude;
+            if (d > 0.48f) return Color.clear;
+            if (d > 0.42f || d < 0.09f) return new Color(0.6f, 0.62f, 0.66f);
+            bool plankLine = Mathf.Repeat(u * 6f, 1f) < 0.06f;
+            return plankLine ? new Color(0.3f, 0.18f, 0.08f) : u < 0.5f ? new Color(0.55f, 0.33f, 0.15f) : new Color(0.48f, 0.28f, 0.12f);
+        }
+
+        static Sprite PlaceholderSprite(string name, int w, int h, System.Func<float, float, Color> draw)
+        {
+            string path = $"{ItemArtFolder}/{name}.png";
+            if (!File.Exists(path))
+            {
+                var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                        tex.SetPixel(x, y, draw((x + 0.5f) / w, (y + 0.5f) / h));
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path);
+            }
+            return ImportSprite(path);
+        }
+
+        /// World pickup: NetworkObject + WorldItem + a billboard sprite of the item's icon.
+        static WorldItem CreateWorldItemPrefab(InventoryConfig inventoryConfig)
+        {
+            var go = new GameObject("WorldItem");
+            go.AddComponent<NetworkObject>();
+            var item = go.AddComponent<WorldItem>();
+            var icon = new GameObject("Icon").AddComponent<SpriteRenderer>();
+            icon.transform.SetParent(go.transform, false);
+            icon.sharedMaterial = SpriteUnlitMaterial();
+            SetRefs(item, ("config", inventoryConfig), ("icon", icon));
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{ItemsFolder}/WorldItem.prefab");
+            Object.DestroyImmediate(go);
+            RegisterNetworkPrefab(prefab);
+            return prefab.GetComponent<WorldItem>();
+        }
+
+        // The 2D renderer lights sprites only with 2D lights; the 3D test level has none.
+        static Material SpriteUnlitMaterial()
+        {
+            string path = $"{Root}/Generated/SpriteUnlit.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat != null) return mat;
+            AssetDatabase.CreateAsset(new Material(Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default") ?? Shader.Find("Sprites/Default")), path);
+            return AssetDatabase.LoadAssetAtPath<Material>(path);
+        }
+
+        static SharedBody CreateBodyPrefab(MovementConfig config, InventoryConfig inventoryConfig, WorldItem worldItemPrefab)
         {
             var go = new GameObject("SharedBody");
             var cc = go.AddComponent<CharacterController>();
@@ -72,6 +179,7 @@ namespace Bonedead.EditorTools
 
             var body = go.AddComponent<SharedBody>();
             go.AddComponent<HandsNetwork>();
+            SetRefs(go.AddComponent<InventoryNetwork>(), ("config", inventoryConfig), ("worldItemPrefab", worldItemPrefab));
             var so = new SerializedObject(body);
             so.FindProperty("config").objectReferenceValue = config;
             so.FindProperty("head").objectReferenceValue = head;
@@ -105,6 +213,7 @@ namespace Bonedead.EditorTools
             var handConfig = LoadOrCreate<HandControlConfig>($"{Root}/HandControlConfig.asset");
 
             BuildLevel(mats);
+            PlaceItems();
             var spawn = new GameObject("SpawnPoint").transform;
             spawn.SetPositionAndRotation(new Vector3(0f, 0.05f, -2f), Quaternion.identity);
 
@@ -130,6 +239,7 @@ namespace Bonedead.EditorTools
             var hud = net.AddComponent<PrototypeHUD>();
             SetRefs(session, ("networkManager", nm), ("bodyPrefab", bodyPrefab), ("spawnPoint", spawn));
             SetRefs(hud, ("session", session), ("input", input));
+            SetRefs(net.AddComponent<InventoryUI>(), ("input", input));
 
             // The one camera + audio listener.
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
@@ -176,23 +286,50 @@ namespace Bonedead.EditorTools
             var right = new GameObject("RightHand", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
             right.transform.SetParent(root.transform, false);
 
+            var leftItem = new GameObject("LeftItem", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            leftItem.transform.SetParent(left.transform, false);
+            var rightItem = new GameObject("RightItem", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            rightItem.transform.SetParent(right.transform, false);
+
             var overlay = go.AddComponent<HandsOverlay>();
             overlay.LeftHandSprite = HandSprite("LeftHandSprite");
             overlay.RightHandSprite = HandSprite("RightHandSprite");
-            SetRefs(overlay, ("handsRoot", root), ("leftImage", left), ("rightImage", right), ("input", handInput));
+            SetRefs(overlay, ("handsRoot", root), ("leftImage", left), ("rightImage", right), ("input", handInput),
+                ("leftItemImage", leftItem), ("rightItemImage", rightItem));
             overlay.ApplyLayout();
+
+            // Teammate's HUD frame (Assets/Sprites, added by hand to the scene before): a vignette and an
+            // ornate border, full screen, over the hands. Rebuilt here so regenerating the scene keeps it.
+            foreach (var (name, path) in new[] { ("Botom", "Assets/Sprites/HUD_Down.png"), ("Front", "Assets/Sprites/HUD_UP.png") })
+            {
+                var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+                if (sprite == null) continue;
+                var frame = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                frame.transform.SetParent(go.transform, false);
+                var rect = frame.rectTransform;
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.offsetMin = rect.offsetMax = Vector2.zero;
+                frame.sprite = sprite;
+                frame.raycastTarget = false;
+            }
         }
 
         /// Imports Art/Hands/<name>.png as a transparent single sprite; null if the PNG is not there yet.
         static Sprite HandSprite(string name)
         {
             string path = $"{HandsFolder}/{name}.png";
-            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
-            if (importer == null)
+            if (AssetImporter.GetAtPath(path) == null)
             {
                 Debug.LogWarning($"[Bonedead] {path} not found: assign the hand sprite on HandsCanvas > HandsOverlay.");
                 return null;
             }
+            return ImportSprite(path);
+        }
+
+        static Sprite ImportSprite(string path)
+        {
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
             if (importer.textureType != TextureImporterType.Sprite || importer.spriteImportMode != SpriteImportMode.Single ||
                 !importer.alphaIsTransparency || importer.mipmapEnabled)
             {
@@ -203,6 +340,25 @@ namespace Bonedead.EditorTools
                 importer.SaveAndReimport();
             }
             return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        /// Test items (spawned fresh by the server every session). Two straight ahead of the spawn point.
+        static void PlaceItems()
+        {
+            var sword = AssetDatabase.LoadAssetAtPath<ItemDefinition>($"{ItemsFolder}/Sword.asset");
+            var shield = AssetDatabase.LoadAssetAtPath<ItemDefinition>($"{ItemsFolder}/Shield.asset");
+            var root = new GameObject("Items").transform;
+            void Put(ItemDefinition def, float x, float z)
+            {
+                var point = new GameObject($"ItemSpawn_{def.DisplayName}").AddComponent<ItemSpawnPoint>();
+                point.transform.SetParent(root, false);
+                point.transform.position = new Vector3(x, 1.1f, z);
+                point.Item = def;
+            }
+            Put(sword, 0f, -0.7f); Put(shield, 0f, 0f);           // in view at spawn
+            Put(sword, 3f, -3f); Put(shield, -3f, -3f);          // start room corners
+            Put(sword, -3f, 3f); Put(shield, 3f, 3f);
+            Put(sword, 0f, 10f); Put(shield, 0f, 14f);           // corridor
         }
 
         static void BuildLevel(Materials m)
@@ -267,9 +423,12 @@ namespace Bonedead.EditorTools
             PlayerSettings.forceSingleInstance = false;
         }
 
-        static T LoadOrCreate<T>(string path) where T : ScriptableObject
+        static T LoadOrCreate<T>(string path) where T : ScriptableObject => LoadOrCreate<T>(path, out _);
+
+        static T LoadOrCreate<T>(string path, out bool created) where T : ScriptableObject
         {
             var asset = AssetDatabase.LoadAssetAtPath<T>(path);
+            created = asset == null;
             if (asset != null) return asset;
             AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<T>(), path);
             return AssetDatabase.LoadAssetAtPath<T>(path); // reload: the in-memory instance can go stale after later imports

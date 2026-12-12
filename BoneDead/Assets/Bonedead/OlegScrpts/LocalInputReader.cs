@@ -14,9 +14,19 @@ namespace Bonedead
         StepDirection? autoStep;
         StepDirection autoHold;
         long lastAutoSecond;
+        bool autoPickup, autoInventoryOpen, autoTurn, autoInventoryToggle;
+        long lastPickupSecond;
+        float nextToggleTime;
+        bool waitForRelease;     // after Esc / focus loss: movement keys must be pressed again
+        bool waitForMouseRelease; // after the inventory closes: the click used in the UI never attacks
 
         /// Escape releases the cursor for the UI; while released all input is neutral.
         public bool CursorReleased { get; private set; }
+        /// Tab: this PC's inventory window (never opens on the partner's PC). Steps and turning keep
+        /// working while it is open; only the mouse is taken by the window.
+        public bool InventoryOpen { get; private set; }
+        /// True while this player's mouse drives their hand and item (sword gesture, shield).
+        public bool HasControl { get; private set; }
 
         void Awake()
         {
@@ -30,6 +40,19 @@ namespace Bonedead
             i = System.Array.IndexOf(args, "-autoHold");
             if (i >= 0 && i + 1 < args.Length)
                 autoHold = args[i + 1].ToUpperInvariant() == "S" ? StepDirection.Backward : StepDirection.Forward;
+            // Test aids: "-autoPickup" presses E once per server second; "-invOpen" opens the inventory window.
+            autoPickup = System.Array.IndexOf(args, "-autoPickup") >= 0;
+            autoInventoryOpen = System.Array.IndexOf(args, "-invOpen") >= 0;
+            // "-autoTurn" keeps this player's turn key held; "-invToggle" opens/closes the window every 1.5 s.
+            autoTurn = System.Array.IndexOf(args, "-autoTurn") >= 0;
+            autoInventoryToggle = System.Array.IndexOf(args, "-invToggle") >= 0;
+        }
+
+        public void SetInventoryOpen(bool open)
+        {
+            if (open == InventoryOpen) return;
+            InventoryOpen = open;
+            if (!open) waitForMouseRelease = true; // held keys (W/S/turn) are NOT touched: movement never paused
         }
 
         void Update()
@@ -43,33 +66,80 @@ namespace Bonedead
                 sentTurnHeld = false;
                 sentStepHeld = StepDirection.None;
                 CursorReleased = false;
+                InventoryOpen = autoInventoryOpen;
+                waitForRelease = waitForMouseRelease = false;
             }
 
             var keyboard = Keyboard.current;
             bool inSession = body != null && body.IsSpawned;
-            if (inSession && keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
-                CursorReleased = !CursorReleased;
-            ApplyCursor(inSession && !CursorReleased);
+            if (!inSession) InventoryOpen = false;
+            if (inSession && keyboard != null && Application.isFocused)
+            {
+                if (keyboard.tabKey.wasPressedThisFrame) SetInventoryOpen(!InventoryOpen);
+                else if (keyboard.escapeKey.wasPressedThisFrame)
+                {
+                    if (InventoryOpen) SetInventoryOpen(false); // Esc closes the window first
+                    else { CursorReleased = !CursorReleased; if (!CursorReleased) waitForRelease = waitForMouseRelease = true; }
+                }
+            }
+            ApplyCursor(inSession && !CursorReleased && !InventoryOpen);
 
-            if (inSession && autoHold != StepDirection.None)
+            if (inSession && autoInventoryToggle && Time.realtimeSinceStartup >= nextToggleTime)
+            {
+                nextToggleTime = Time.realtimeSinceStartup + 1.5f;
+                SetInventoryOpen(!InventoryOpen);
+                Debug.Log($"[Bonedead] Inventory window {(InventoryOpen ? "opened" : "closed")}");
+            }
+
+            var inventory = InventoryNetwork.Instance;
+            if (inSession && autoPickup && inventory != null)
+            {
+                long second = (long)System.Math.Floor(body.ServerNow);
+                if (second != lastPickupSecond && inventory.FindAimTarget() is WorldItem target)
+                {
+                    lastPickupSecond = second;
+                    inventory.RequestPickup(target);
+                    inventory.RequestPickup(target); // twice on purpose: the second must find the item gone
+                }
+            }
+
+            // Movement: the inventory window does not matter here (it only takes the mouse).
+            // Test aids (-autoHold/-autoStep) skip only the focus check, so they go through this same gate.
+            bool testKeys = autoHold != StepDirection.None || autoStep.HasValue || autoTurn;
+            bool canMove = inSession && keyboard != null && (Application.isFocused || testKeys) && !CursorReleased;
+            // After Esc / focus loss: nothing resumes from a key that stayed down.
+            if (canMove && waitForRelease)
+                waitForRelease = !testKeys && MovementKeyHeld(keyboard);
+            canMove &= !waitForRelease;
+
+            // Hand and item use: not while the window is open, and not from the click that closed it.
+            if (waitForMouseRelease)
+                waitForMouseRelease = Mouse.current != null && Mouse.current.leftButton.isPressed;
+            HasControl = canMove && !InventoryOpen && !waitForMouseRelease;
+
+            if (canMove && autoTurn) SendTurnHeld(true);
+            if (canMove && autoHold != StepDirection.None)
             {
                 SendStepHeld(autoHold);
                 return;
             }
-            if (inSession && autoStep.HasValue)
+            if (canMove && autoStep.HasValue)
             {
                 long second = (long)System.Math.Floor(body.ServerNow);
                 if (second != lastAutoSecond) { lastAutoSecond = second; body.SubmitStep(autoStep.Value, ++seq); }
                 return;
             }
+            if (canMove && autoTurn) return;
 
-            bool canControl = inSession && keyboard != null && Application.isFocused && !CursorReleased;
-            if (!canControl)
+            if (!canMove)
             {
                 SendTurnHeld(false);
                 SendStepHeld(StepDirection.None);
                 return;
             }
+
+            if (!InventoryOpen && keyboard.eKey.wasPressedThisFrame && inventory != null && inventory.FindAimTarget() is WorldItem aimed)
+                inventory.RequestPickup(aimed);
 
             ReadSteps(keyboard, body);
             // Simple walk uses the held key (W or S alone; both or none = nothing held).
@@ -93,6 +163,7 @@ namespace Bonedead
         {
             if (held == sentTurnHeld) return;
             sentTurnHeld = held;
+            if (autoTurn) Debug.Log($"[Bonedead] Turn key sent: {(held ? "held" : "released")}");
             if (boundBody != null && boundBody.IsSpawned) boundBody.SubmitTurnHeld(held, ++seq);
         }
 
@@ -103,9 +174,12 @@ namespace Bonedead
             if (boundBody != null && boundBody.IsSpawned) boundBody.SubmitStepHeld(held, ++seq);
         }
 
+        static bool MovementKeyHeld(Keyboard keyboard) =>
+            keyboard.wKey.isPressed || keyboard.sKey.isPressed || keyboard.aKey.isPressed || keyboard.dKey.isPressed;
+
         void OnApplicationFocus(bool hasFocus)
         {
-            if (hasFocus) return;
+            if (hasFocus) { waitForRelease = waitForMouseRelease = true; return; }
             SendTurnHeld(false);
             SendStepHeld(StepDirection.None);
         }

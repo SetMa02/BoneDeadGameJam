@@ -1,0 +1,363 @@
+using NUnit.Framework;
+using UnityEngine;
+
+namespace Bonedead.Tests
+{
+    public class InventoryTests
+    {
+        const Side P1 = Side.Left;
+        const Side P2 = Side.Right;
+        const int W1 = Inventory.LeftWeapon, W2 = Inventory.RightWeapon;
+
+        static readonly ItemInstance SwordA = new ItemInstance(1, 1), SwordB = new ItemInstance(2, 1);
+        static readonly ItemInstance ShieldA = new ItemInstance(3, 2), ShieldB = new ItemInstance(4, 2);
+        static readonly ItemInstance Potion = new ItemInstance(9, 50); // def 50: not equippable
+
+        Inventory inv;
+        int P1a, P1b, P2a, P2b;
+
+        static bool CanEquip(ItemInstance item) => item.Def == 1 || item.Def == 2;
+
+        [SetUp]
+        public void SetUp()
+        {
+            inv = new Inventory(2);
+            P1a = inv.Pocket(P1, 0); P1b = inv.Pocket(P1, 1);
+            P2a = inv.Pocket(P2, 0); P2b = inv.Pocket(P2, 1);
+        }
+
+        string Move(Side side, int from, int to) => inv.Move(side, from, to, inv.Slots[from].Id, inv.Slots[to].Id, CanEquip);
+
+        [Test]
+        public void LayoutIsTwoWeaponsAndFourPockets()
+        {
+            Assert.AreEqual(6, inv.Slots.Length);
+            CollectionAssert.AreEquivalent(new[] { 2, 3, 4, 5 }, new[] { P1a, P1b, P2a, P2b });
+        }
+
+        [Test]
+        public void CopiesOfOneDefinitionAreDistinct()
+        {
+            Assert.IsNull(inv.TryAdd(SwordA, P1));
+            Assert.IsNull(inv.TryAdd(SwordB, P1));
+            Assert.AreEqual(2, inv.Count);
+            Assert.AreEqual("Already in inventory", inv.TryAdd(SwordA, P2), "one instance can't be in two places");
+        }
+
+        [Test]
+        public void PickupPrefersOwnPocketsThenAnyAndStopsWhenFull()
+        {
+            Assert.IsNull(inv.TryAdd(SwordA, P2));
+            Assert.AreEqual(SwordA, inv.Slots[P2a]);
+            inv.TryAdd(SwordB, P2); inv.TryAdd(ShieldA, P2);
+            Assert.AreEqual(ShieldA, inv.Slots[P1a], "own pockets full: partner's pocket");
+            inv.TryAdd(ShieldB, P2);
+            Assert.AreEqual("Pockets are full", inv.TryAdd(new ItemInstance(5, 1), P1));
+            Assert.AreEqual(4, inv.Count);
+        }
+
+        [Test]
+        public void BothPlayersEquipTheirOwnWeapon()
+        {
+            inv.Slots[P1a] = SwordA; inv.Slots[P2a] = ShieldA;
+            Assert.IsNull(Move(P1, P1a, W1));
+            Assert.IsNull(Move(P2, P2a, W2));
+            Assert.AreEqual(SwordA, inv.Left);
+            Assert.AreEqual(ShieldA, inv.Right);
+        }
+
+        [Test]
+        public void EquipFromPartnersPocket()
+        {
+            inv.Slots[P1a] = SwordA;
+            Assert.IsNull(Move(P2, P1a, W2), "P2 takes the sword from P1's pocket");
+            Assert.AreEqual(SwordA, inv.Right);
+            Assert.IsTrue(inv.Slots[P1a].IsEmpty);
+        }
+
+        [Test]
+        public void AnyoneMovesAndSwapsBetweenAnyPockets()
+        {
+            inv.Slots[P1a] = SwordA; inv.Slots[P1b] = ShieldA;
+            Assert.IsNull(Move(P2, P1a, P1b), "P2 swaps two of P1's pockets");
+            Assert.AreEqual(ShieldA, inv.Slots[P1a]);
+            Assert.AreEqual(SwordA, inv.Slots[P1b]);
+            Assert.IsNull(Move(P1, P1b, P2b), "P1 moves into P2's empty pocket");
+            Assert.AreEqual(SwordA, inv.Slots[P2b]);
+            Assert.IsTrue(inv.Slots[P1b].IsEmpty);
+        }
+
+        [Test]
+        public void PartnersWeaponCannotBeTakenReplacedOrSwapped()
+        {
+            inv.Slots[W1] = SwordA; inv.Slots[P2a] = ShieldA;
+            const string locked = "That is your partner's weapon - view only";
+            Assert.AreEqual(locked, Move(P2, W1, P2b), "take");
+            Assert.AreEqual(locked, Move(P2, P2a, W1), "replace");
+            Assert.AreEqual(locked, Move(P2, W1, W2), "weapon to weapon");
+            Assert.AreEqual(locked, inv.CheckDrop(P2, W1, SwordA.Id), "drop");
+            Assert.AreEqual(SwordA, inv.Left);
+            Assert.AreEqual(ShieldA, inv.Slots[P2a]);
+        }
+
+        [Test]
+        public void OwnerPutsWeaponAwayThenPartnerMayTakeIt()
+        {
+            inv.Slots[W1] = SwordA;
+            Assert.IsNull(Move(P1, W1, P1a));
+            Assert.IsNull(Move(P2, P1a, W2));
+            Assert.AreEqual(SwordA, inv.Right);
+            Assert.IsTrue(inv.Left.IsEmpty);
+        }
+
+        [Test]
+        public void EquipSwapWorksWithAllPocketsFull()
+        {
+            inv.Slots[W1] = SwordA;
+            inv.Slots[P1a] = ShieldA; inv.Slots[P1b] = SwordB; inv.Slots[P2a] = ShieldB; inv.Slots[P2b] = Potion;
+            Assert.IsNull(Move(P1, P1a, W1));
+            Assert.AreEqual(ShieldA, inv.Left);
+            Assert.AreEqual(SwordA, inv.Slots[P1a], "old weapon goes to the source pocket");
+            Assert.AreEqual(5, inv.Count);
+        }
+
+        [Test]
+        public void UnequipIntoOccupiedPocketOnlySwapsEquippableItems()
+        {
+            inv.Slots[W2] = SwordA; inv.Slots[P2a] = Potion; inv.Slots[P2b] = ShieldA;
+            Assert.AreEqual("Can't swap: that item can't be equipped", Move(P2, W2, P2a));
+            Assert.AreEqual(SwordA, inv.Right);
+            Assert.IsNull(Move(P2, W2, P2b), "shield may be equipped: swap allowed");
+            Assert.AreEqual(ShieldA, inv.Right);
+            Assert.AreEqual(SwordA, inv.Slots[P2b]);
+        }
+
+        [Test]
+        public void NonEquippableItemCannotGoIntoWeaponSlot()
+        {
+            inv.Slots[P1a] = Potion;
+            Assert.AreEqual("This item can't be equipped", Move(P1, P1a, W1));
+            Assert.AreEqual(Potion, inv.Slots[P1a]);
+        }
+
+        [Test]
+        public void SameItemTakenTwiceOnlyFirstWins()
+        {
+            inv.Slots[P1a] = SwordA;
+            uint seenFrom = SwordA.Id, seenTarget = 0;
+            Assert.IsNull(inv.Move(P1, P1a, W1, seenFrom, seenTarget, CanEquip));
+            // P2 clicked at the same time, based on the same (now stale) view.
+            Assert.AreEqual("That slot has changed - try again", inv.Move(P2, P1a, W2, seenFrom, seenTarget, CanEquip));
+            Assert.AreEqual(SwordA, inv.Left);
+            Assert.IsTrue(inv.Right.IsEmpty);
+            Assert.AreEqual(1, inv.Count);
+        }
+
+        [Test]
+        public void StaleTargetIsRejected()
+        {
+            inv.Slots[P1a] = SwordA; inv.Slots[P2a] = ShieldA;
+            // P2 expected P2a to be empty, but P1 just put a shield there.
+            Assert.AreEqual("That slot has changed - try again", inv.Move(P2, P1a, P2a, SwordA.Id, 0, CanEquip));
+            Assert.AreEqual(SwordA, inv.Slots[P1a]);
+            Assert.AreEqual(ShieldA, inv.Slots[P2a]);
+        }
+
+        [Test]
+        public void StaleSourceDoesNotMoveAnotherItem()
+        {
+            inv.Slots[P1a] = ShieldA; // P2 still thinks SwordA is there
+            Assert.AreEqual("That slot has changed - try again", inv.Move(P2, P1a, W2, SwordA.Id, 0, CanEquip));
+            Assert.IsTrue(inv.Right.IsEmpty);
+        }
+
+        [Test]
+        public void DropOnlyFromPocketsAndKeepsCountUntilRemove()
+        {
+            inv.Slots[W1] = SwordA; inv.Slots[P2a] = ShieldA;
+            Assert.AreEqual("Put the weapon in a pocket first", inv.CheckDrop(P1, W1, SwordA.Id));
+            Assert.IsNull(inv.CheckDrop(P1, P2a, ShieldA.Id), "any pocket");
+            Assert.AreEqual(2, inv.Count, "a failed world spawn leaves the item where it was");
+            inv.Remove(P2a);
+            Assert.IsNull(inv.TryAdd(ShieldA, P1), "picked up again: same instance, no duplicate");
+            Assert.AreEqual(2, inv.Count);
+        }
+
+        [Test]
+        public void EmptyOrSameSlotAndUnknownSideAreRejected()
+        {
+            Assert.AreEqual("That slot has changed - try again", inv.Move(P1, P1a, P1b, 0, 0, CanEquip));
+            Assert.AreEqual("Same slot", inv.Move(P1, P1a, P1a, 0, 0, CanEquip));
+            Assert.AreEqual("Not in this session", inv.Move(Side.None, P1a, P1b, 0, 0, CanEquip));
+        }
+
+        [Test]
+        public void ClearGivesEmptyInventory()
+        {
+            inv.Slots[W1] = SwordA; inv.Slots[P2b] = ShieldA;
+            inv.Clear();
+            Assert.AreEqual(0, inv.Count);
+        }
+    }
+
+    public class HandActionTests
+    {
+        ItemDefinition sword, shield;
+        ItemBehaviourConfig behaviour;
+        HandActionMachine hand;
+
+        [SetUp]
+        public void SetUp()
+        {
+            behaviour = ScriptableObject.CreateInstance<ItemBehaviourConfig>();
+            sword = ScriptableObject.CreateInstance<ItemDefinition>();
+            sword.Id = 1; sword.Kind = ItemKind.Sword; sword.Behaviour = behaviour;
+            shield = ScriptableObject.CreateInstance<ItemDefinition>();
+            shield.Id = 2; shield.Kind = ItemKind.Shield; shield.Behaviour = behaviour;
+            hand = new HandActionMachine();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Object.DestroyImmediate(sword);
+            Object.DestroyImmediate(shield);
+            Object.DestroyImmediate(behaviour);
+        }
+
+        [Test]
+        public void EmptyHandNeitherAttacksNorBlocks()
+        {
+            Assert.IsNotNull(hand.TryAttack(0));
+            hand.SetBlockHeld(true, 0);
+            Assert.AreEqual(HandAction.Idle, hand.State);
+        }
+
+        [Test]
+        public void SwordAttackRunsAllPhasesAndHitboxOnlyInStrike()
+        {
+            hand.SetItem(sword);
+            Assert.IsNull(hand.TryAttack(10));
+            Assert.AreEqual(HandAction.Windup, hand.State);
+            Assert.IsFalse(hand.HitboxActive);
+            hand.Tick(10 + behaviour.WindupTime + 0.01);
+            Assert.AreEqual(HandAction.Strike, hand.State);
+            Assert.IsTrue(hand.HitboxActive);
+            hand.Tick(10 + behaviour.WindupTime + behaviour.StrikeTime + 0.01);
+            Assert.AreEqual(HandAction.Recovery, hand.State);
+            Assert.IsFalse(hand.IsIdle, "Recovery is not Idle: the item can't be swapped yet");
+            Assert.IsNotNull(hand.TryAttack(10.35), "no new attack during Recovery");
+            hand.Tick(10 + behaviour.WindupTime + behaviour.StrikeTime + behaviour.RecoveryTime + 0.01);
+            Assert.IsTrue(hand.IsIdle);
+        }
+
+        [Test]
+        public void LongFrameSkipsToTheRightPhase()
+        {
+            hand.SetItem(sword);
+            hand.TryAttack(0);
+            hand.Tick(5);
+            Assert.IsTrue(hand.IsIdle);
+        }
+
+        [Test]
+        public void ShieldBlocksWhileHeldThenRecovers()
+        {
+            hand.SetItem(shield);
+            Assert.IsNotNull(hand.TryAttack(0), "a shield doesn't swing");
+            hand.SetBlockHeld(true, 0);
+            Assert.IsTrue(hand.Blocking);
+            hand.Tick(100);
+            Assert.IsTrue(hand.Blocking, "held = keeps blocking");
+            hand.SetBlockHeld(false, 100);
+            Assert.AreEqual(HandAction.Recovery, hand.State);
+            hand.Tick(100 + behaviour.RecoveryTime + 0.01);
+            Assert.IsTrue(hand.IsIdle);
+        }
+
+        [Test]
+        public void SwordInEitherHandBehavesTheSame()
+        {
+            var other = new HandActionMachine();
+            other.SetItem(sword);
+            hand.SetItem(sword);
+            Assert.IsNull(hand.TryAttack(0));
+            Assert.IsNull(other.TryAttack(0));
+            Assert.AreEqual(hand.State, other.State);
+        }
+
+        [Test]
+        public void NewItemDropsOldBehaviour()
+        {
+            hand.SetItem(shield);
+            hand.SetBlockHeld(true, 0);
+            hand.SetItem(sword);
+            Assert.IsTrue(hand.IsIdle);
+            hand.Tick(1);
+            Assert.IsFalse(hand.Blocking, "old shield hold does not carry over");
+        }
+
+        [Test]
+        public void DefinitionAssetsAreNotChangedByUse()
+        {
+            hand.SetItem(sword);
+            hand.TryAttack(0);
+            hand.Tick(5);
+            Assert.AreEqual(1, sword.Id);
+            Assert.AreEqual(ItemKind.Sword, sword.Kind);
+            Assert.AreEqual(0.15f, behaviour.WindupTime);
+        }
+    }
+
+    public class WorldItemRulesTests
+    {
+        GameObject wall;
+
+        [SetUp]
+        public void SetUp()
+        {
+            wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.transform.position = new Vector3(0f, 1f, 1f);
+            wall.transform.localScale = new Vector3(4f, 3f, 0.3f);
+            Physics.SyncTransforms();
+        }
+
+        [TearDown]
+        public void TearDown() => Object.DestroyImmediate(wall);
+
+        [Test]
+        public void PickupNeedsRangeAndLineOfSight()
+        {
+            var head = new Vector3(0f, 1.7f, 0f);
+            Assert.IsNull(WorldItemRules.CheckPickup(head, new Vector3(1f, 1.1f, -1f), 2.5f));
+            Assert.AreEqual("Too far away", WorldItemRules.CheckPickup(head, new Vector3(0f, 1.1f, -4f), 2.5f));
+            Assert.AreEqual("Something is in the way", WorldItemRules.CheckPickup(head, new Vector3(0f, 1.1f, 2f), 2.5f));
+        }
+
+        [Test]
+        public void DropSpotIgnoresTheBodyItself()
+        {
+            var body = new GameObject("Body").AddComponent<CharacterController>();
+            body.transform.position = new Vector3(0f, 0.05f, -2f);
+            body.height = 1.8f; body.radius = 0.35f; body.center = new Vector3(0f, 0.9f, 0f);
+            Physics.SyncTransforms();
+            try
+            {
+                var head = new Vector3(0f, 1.7f, -2f);
+                Assert.IsTrue(WorldItemRules.TryFindDropSpot(head, body.transform.position, Vector3.forward, 1.2f, 1f, out var spot, body));
+                Assert.AreEqual(-0.8f, spot.z, 0.01f, "straight ahead when nothing is in the way");
+                Assert.IsNull(WorldItemRules.CheckPickup(head, new Vector3(0f, 1.1f, -0.7f), 2.5f, body));
+            }
+            finally { Object.DestroyImmediate(body.gameObject); }
+        }
+
+        [Test]
+        public void DropSpotAvoidsWalls()
+        {
+            var head = new Vector3(0f, 1.7f, 0f);
+            Assert.IsTrue(WorldItemRules.TryFindDropSpot(head, Vector3.zero, Vector3.forward, 1.2f, 1f, out var spot));
+            Assert.IsFalse(WorldItemRules.CheckPickup(head, spot, 5f) != null, "spot is reachable, not behind the wall");
+            Assert.Less(spot.z, 0.85f);
+        }
+    }
+}
