@@ -78,8 +78,11 @@ namespace Bonedead
 
             var keyboard = Keyboard.current;
             bool inSession = body != null && body.IsSpawned;
-            if (!inSession) InventoryOpen = false;
-            if (inSession && keyboard != null && Application.isFocused)
+            // Dead: no walking, no hands, cursor free for the death screen's buttons; keys held through it do not resume.
+            bool dead = inSession && ChimeraHealth.Instance != null && ChimeraHealth.Instance.Dead;
+            if (dead) waitForRelease = waitForMouseRelease = true;
+            if (!inSession || dead) InventoryOpen = false;
+            if (inSession && !dead && keyboard != null && Application.isFocused)
             {
                 if (keyboard.tabKey.wasPressedThisFrame) SetInventoryOpen(!InventoryOpen);
                 else if (keyboard.escapeKey.wasPressedThisFrame)
@@ -88,7 +91,7 @@ namespace Bonedead
                     else { CursorReleased = !CursorReleased; if (!CursorReleased) waitForRelease = waitForMouseRelease = true; }
                 }
             }
-            ApplyCursor(inSession && !CursorReleased && !InventoryOpen);
+            ApplyCursor(inSession && !dead && !CursorReleased && !InventoryOpen);
 
             if (inSession && autoInventoryToggle && Time.realtimeSinceStartup >= nextToggleTime)
             {
@@ -127,7 +130,7 @@ namespace Bonedead
             // Movement: the inventory window does not matter here (it only takes the mouse).
             // Test aids (-autoHold/-autoStep) skip only the focus check, so they go through this same gate.
             bool testKeys = autoHold != StepDirection.None || autoStep.HasValue || autoTurn;
-            bool canMove = inSession && keyboard != null && (Application.isFocused || testKeys) && !CursorReleased;
+            bool canMove = inSession && !dead && keyboard != null && (Application.isFocused || testKeys) && !CursorReleased;
             // After Esc / focus loss: nothing resumes from a key that stayed down.
             if (canMove && waitForRelease)
                 waitForRelease = !testKeys && MovementKeyHeld(keyboard);

@@ -126,6 +126,19 @@ namespace Bonedead
         [Tooltip("How far the flame tongues reach beyond the edge, as a share of the radius.")]
         public float MagicWoundFlameLength = 0.35f;
 
+        [Header("Death screen")]
+        [Tooltip("Seconds for the blood running down from the top to cover the whole screen.")]
+        public float DeathCoverTime = 1.6f;
+        [Tooltip("The colour the screen ends up (burgundy).")]
+        public Color DeathColor = new Color(0.3f, 0.01f, 0.04f, 1f);
+        [Tooltip("Streaks of blood running down (lighter and darker are mixed).")]
+        public Color DeathDripColor = new Color(0.5f, 0.02f, 0.07f, 1f);
+        public int DeathDrips = 46;
+        [Tooltip("Seconds after the screen is covered before the buttons show.")]
+        public float DeathButtonsDelay = 0.4f;
+        [Tooltip("Seconds the blood takes to clear after a respawn.")]
+        public float RespawnClearTime = 0.6f;
+
         [Header("Sounds (empty = silent; hooks for future SFX)")]
         public SfxEntry[] Sounds = new SfxEntry[0];
 

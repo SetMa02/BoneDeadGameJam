@@ -45,6 +45,7 @@ namespace Bonedead.EditorTools
             var zombiePrefab = CreateZombiePrefab(CreateZombieConfig(config));
             var harpyPrefab = CreateHarpyPrefab(CreateHarpyConfig());
             var witchPrefab = CreateWitchPrefab(CreateWitchConfig());
+            CreateCheckpointPrefab();
             CreateScene(bodyPrefab, zombiePrefab, harpyPrefab, witchPrefab, mats);
             InstallIntoMainScene(bodyPrefab, witchPrefab);
             ConfigurePlayer();
@@ -610,6 +611,22 @@ namespace Bonedead.EditorTools
             return prefab.GetComponent<WitchAI>();
         }
 
+        /// Assets/Bonedead/Checkpoint.prefab to drop into the map: a 6 x 3 x 6 m trigger box standing on the floor.
+        /// Made once; after that its size and look are the team's.
+        static void CreateCheckpointPrefab()
+        {
+            const string path = Root + "/Checkpoint.prefab";
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(path) != null) return;
+            var go = new GameObject("Checkpoint") { layer = 2 }; // Ignore Raycast
+            var box = go.AddComponent<BoxCollider>();
+            box.isTrigger = true;
+            box.size = new Vector3(6f, 3f, 6f);
+            box.center = new Vector3(0f, 1.5f, 0f);
+            go.AddComponent<Checkpoint>();
+            PrefabUtility.SaveAsPrefabAsset(go, path);
+            Object.DestroyImmediate(go);
+        }
+
         // Soft round dot for the ash, drawn with the unlit sprite shader (alpha blended, vertex colour).
         static Material AshMaterial()
         {
@@ -833,6 +850,7 @@ namespace Bonedead.EditorTools
             // Arcane Barrier frame: the team's art in Assets/Sprites (read only here, never re-imported).
             SetRefs(net.AddComponent<BarrierVignette>(), ("frame", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprites/MagicSheild.png")));
             SetRefs(net.AddComponent<InventoryUI>(), ("input", input), ("pocketFrame", UiFrame("butt")), ("weaponFrame", UiFrame("butt1")));
+            net.AddComponent<DeathScreen>();
 
             // The one camera + audio listener.
             if (camGo == null)

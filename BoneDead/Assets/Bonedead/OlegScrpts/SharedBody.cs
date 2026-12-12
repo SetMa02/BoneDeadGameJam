@@ -158,6 +158,19 @@ namespace Bonedead
             PublishHud();
         }
 
+        /// Server: move the body at once (respawn): no interpolation on the clients, no fall counted.
+        public void Teleport(Vector3 position, float newYaw)
+        {
+            if (!IsServer) return;
+            controller.enabled = false; // a CharacterController would keep its old position
+            yaw = newYaw;
+            var rotation = Quaternion.Euler(0f, yaw, 0f);
+            transform.SetPositionAndRotation(position, rotation);
+            GetComponent<Unity.Netcode.Components.NetworkTransform>().Teleport(position, rotation, transform.localScale);
+            controller.enabled = true;
+            fallStartY = position.y;
+        }
+
         // Gravity runs every frame (between steps, during a stall, with the inventory open); a step only adds the horizontal part.
         void MoveBody(float dt)
         {
