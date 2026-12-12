@@ -5,9 +5,6 @@ TextureImporter:
   - first:
       213: 2125331816477998523
     second: RightHandShield_0
-  - first:
-      213: 2406188345525739448
-    second: RightHandShield_1
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -49,7 +46,7 @@ TextureImporter:
   nPOTScale: 0
   lightmap: 0
   compressionQuality: 50
-  spriteMode: 1
+  spriteMode: 2
   spriteExtrude: 1
   spriteMeshType: 1
   alignment: 0
@@ -110,7 +107,7 @@ TextureImporter:
         serializedVersion: 2
         x: 10
         y: 0
-        width: 989
+        width: 990
         height: 943
       alignment: 0
       pivot: {x: 0, y: 0}
@@ -126,33 +123,11 @@ TextureImporter:
       indices: 
       edges: []
       weights: []
-    - serializedVersion: 2
-      name: RightHandShield_1
-      rect:
-        serializedVersion: 2
-        x: 987
-        y: 21
-        width: 15
-        height: 22
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 8bf1fbd3d8f746120800000000000000
-      internalID: 2406188345525739448
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
     outline: []
     customData: 
     physicsShape: []
     bones: []
-    spriteID: 5e97eb03825dee720800000000000000
+    spriteID: 
     internalID: 0
     vertices: []
     indices: 
@@ -163,7 +138,6 @@ TextureImporter:
       entries: []
     nameFileIdTable:
       RightHandShield_0: 2125331816477998523
-      RightHandShield_1: 2406188345525739448
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

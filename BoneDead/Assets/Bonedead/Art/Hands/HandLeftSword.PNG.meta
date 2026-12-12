@@ -161,9 +161,9 @@ TextureImporter:
       name: HandLeftSword_2
       rect:
         serializedVersion: 2
-        x: 203
+        x: 213
         y: 0
-        width: 1792
+        width: 1782
         height: 715
       alignment: 0
       pivot: {x: 0, y: 0}

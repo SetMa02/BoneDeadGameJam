@@ -5,6 +5,15 @@ TextureImporter:
   - first:
       213: -5948939883594168367
     second: RightHandSprite_0
+  - first:
+      213: -3221175777483926237
+    second: RightHandSprite_1
+  - first:
+      213: -7730845344072679489
+    second: RightHandSprite_2
+  - first:
+      213: 6569746774874785082
+    second: RightHandSprite_3
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -46,7 +55,7 @@ TextureImporter:
   nPOTScale: 0
   lightmap: 0
   compressionQuality: 50
-  spriteMode: 1
+  spriteMode: 2
   spriteExtrude: 1
   spriteMeshType: 1
   alignment: 0
@@ -105,10 +114,10 @@ TextureImporter:
       name: RightHandSprite_0
       rect:
         serializedVersion: 2
-        x: 4
+        x: 2
         y: 0
-        width: 726
-        height: 656
+        width: 802
+        height: 790
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -123,11 +132,77 @@ TextureImporter:
       indices: 
       edges: []
       weights: []
+    - serializedVersion: 2
+      name: RightHandSprite_1
+      rect:
+        serializedVersion: 2
+        x: 747
+        y: 702
+        width: 57
+        height: 31
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3255af762b51c43d0800000000000000
+      internalID: -3221175777483926237
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RightHandSprite_2
+      rect:
+        serializedVersion: 2
+        x: 758
+        y: 553
+        width: 46
+        height: 77
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fbfb01d8e1586b490800000000000000
+      internalID: -7730845344072679489
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: RightHandSprite_3
+      rect:
+        serializedVersion: 2
+        x: 790
+        y: 474
+        width: 14
+        height: 73
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a350eac32ed6c2b50800000000000000
+      internalID: 6569746774874785082
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
     outline: []
     customData: 
     physicsShape: []
     bones: []
-    spriteID: 5e97eb03825dee720800000000000000
+    spriteID: 
     internalID: 0
     vertices: []
     indices: 
@@ -138,6 +213,9 @@ TextureImporter:
       entries: []
     nameFileIdTable:
       RightHandSprite_0: -5948939883594168367
+      RightHandSprite_1: -3221175777483926237
+      RightHandSprite_2: -7730845344072679489
+      RightHandSprite_3: 6569746774874785082
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 
