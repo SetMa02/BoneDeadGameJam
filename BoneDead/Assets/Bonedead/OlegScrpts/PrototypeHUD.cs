@@ -10,7 +10,7 @@ namespace Bonedead
         [SerializeField] LocalInputReader input;
 
         bool showDebug = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-debugHud") >= 0; // test aid
-        GUIStyle big, centered;
+        GUIStyle big, centered, comboStyle;
 
         void Update()
         {
@@ -100,13 +100,38 @@ namespace Bonedead
                 var spell = inventory.SelectedSpell(side);
                 if (spell == null) continue;
                 bool mine = side == session.LocalSide;
-                line += $"{(line.Length > 0 ? "   |   " : "")}{(side == Side.Left ? "L" : "R")} book: {spell.DisplayName} {spell.ManaCost:0} MP" +
-                        (mine ? (health.Mana.Value < spell.ManaCost ? " (no mana)" : "") + "  [LMB cast, RMB next]" : "");
+                line += $"{(line.Length > 0 ? "   |   " : "")}{(side == Side.Left ? "L" : "R")} book: {spell.DisplayName} {spell.ManaCost:0} MP {SpellCombo.Arrows(spell.Combo)}" +
+                        (mine ? (health.Mana.Value < spell.ManaCost ? " (no mana)" : "") + "  [hold LMB + WASD, RMB next]" : "");
+                if (mine) DrawCombo(spell, Screen.width * 0.5f, Screen.height * 0.5f);
                 healing |= spell.Kind == SpellKind.Heal && inventory.ActionOf(side) == HandAction.Strike;
             }
             if (line.Length > 0) GUI.Label(new Rect(x - w * 0.5f, y - 68f, w * 2f, 20f), line, centered);
             if (health.BarrierActive) Edge(new Color(0.65f, 0.35f, 1f, 0.35f));
             if (healing) Edge(new Color(0.3f, 1f, 0.4f, 0.3f));
+        }
+
+        // The combo being typed, Helldivers-style, in the centre of the screen: typed keys bright green, a wrong key flashes red.
+        void DrawCombo(SpellConfig spell, float cx, float cy)
+        {
+            var reader = HandInputReader.Local;
+            if (reader == null || !reader.ComboActive || string.IsNullOrEmpty(spell.Combo)) return;
+            comboStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 64, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            string arrows = SpellCombo.Arrows(spell.Combo);
+            const float cell = 72f, height = 90f;
+            float left = cx - cell * arrows.Length * 0.5f;
+            bool failed = Time.unscaledTimeAsDouble - reader.Combo.FailTime < 0.3;
+            var old = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, 0.65f);
+            GUI.DrawTexture(new Rect(left - 12f, cy - height * 0.5f, cell * arrows.Length + 24f, height), Texture2D.whiteTexture);
+            for (int i = 0; i < arrows.Length; i++)
+            {
+                var cellRect = new Rect(left + i * cell, cy - height * 0.5f, cell, height);
+                GUI.color = new Color(0f, 0f, 0f, 0.9f); // shadow keeps the arrow readable on any background
+                GUI.Label(new Rect(cellRect.x + 3f, cellRect.y + 3f, cell, height), arrows[i].ToString(), comboStyle);
+                GUI.color = failed ? new Color(1f, 0.25f, 0.2f) : i < reader.Combo.Progress ? new Color(0.35f, 1f, 0.35f) : new Color(0.45f, 0.72f, 0.45f);
+                GUI.Label(cellRect, arrows[i].ToString(), comboStyle);
+            }
+            GUI.color = old;
         }
 
         static void Edge(Color c)

@@ -17,6 +17,8 @@ namespace Bonedead
         public float CastTime = 0.6f;
         [Tooltip("Tint of the book while this spell is cast (and its HUD name).")]
         public Color Color = Color.white;
+        [Tooltip("Keys to type while holding LMB: U D L R (W S A D or arrows). Empty: LMB casts at once.")]
+        public string Combo = "";
 
         [Header("Fireball")]
         public float ProjectileSpeed = 9f;
@@ -42,5 +44,38 @@ namespace Bonedead
 
         /// How long the effect phase holds the hand: the channel for Heal, an instant for the rest.
         public float EffectTime(float instant) => Kind == SpellKind.Heal ? HealDuration : instant;
+    }
+
+    /// Stratagem-style spell input: type the spell's combo key by key; a wrong key starts it over.
+    public class SpellCombo
+    {
+        public string Combo { get; private set; } = "";
+        public int Progress { get; private set; }
+        /// When the last wrong key was typed (for the red flash).
+        public double FailTime { get; private set; } = double.NegativeInfinity;
+
+        public void Start(string combo)
+        {
+            Combo = combo ?? "";
+            Progress = 0;
+        }
+
+        /// True once the last key of the combo is typed; the combo is then ready to be typed again.
+        public bool Feed(char key, double now)
+        {
+            if (Combo.Length == 0) return false;
+            if (char.ToUpperInvariant(key) != char.ToUpperInvariant(Combo[Progress]))
+            {
+                Progress = 0;
+                FailTime = now;
+                return false;
+            }
+            if (++Progress < Combo.Length) return false;
+            Progress = 0;
+            return true;
+        }
+
+        public static string Arrows(string combo) =>
+            combo.Replace('U', '\u2191').Replace('D', '\u2193').Replace('L', '\u2190').Replace('R', '\u2192');
     }
 }
