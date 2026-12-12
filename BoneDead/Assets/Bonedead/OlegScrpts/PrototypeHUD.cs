@@ -74,17 +74,13 @@ namespace Bonedead
             GUILayout.EndArea();
         }
 
-        // Temporary shared bars bottom-centre: HP (red), mana (blue) under it, magic shield (violet, if any) above.
+        // HP and mana are in the ring (HealthRingHud); the selected spells' line sits just above it.
         void DrawHealth()
         {
             var health = ChimeraHealth.Instance;
             if (health == null) return;
-            float w = Screen.width * 0.25f, x = (Screen.width - w) / 2f, y = Screen.height - 40f;
-            Bar(new Rect(x, y, w, 14f), health.HealthRatio, new Color(0.75f, 0.1f, 0.1f));
-            Bar(new Rect(x, y + 17f, w, 8f), health.ManaRatio, new Color(0.2f, 0.45f, 1f));
-            GUI.Label(new Rect(x, y - 46f, w, 20f), $"HP {health.Health.Value:0}/{health.MaxHealth:0}   MP {health.Mana.Value:0}/{health.MaxMana:0}" +
-                (health.MagicShield.Value > 0f ? $"   shield {health.MagicShield.Value:0}" : ""));
-            if (health.MagicShield.Value > 0f) Bar(new Rect(x, y - 24f, w, 4f), Mathf.Clamp01(health.MagicShield.Value / health.MaxHealth), new Color(0.65f, 0.35f, 1f));
+            float ringTop = (GameFeel.Config.RingHeight + GameFeel.Config.RingBottomOffset) * Screen.height / 1080f;
+            float w = Screen.width * 0.25f, x = (Screen.width - w) / 2f, y = Screen.height - ringTop + 40f;
             DrawSpells(health, x, y, w);
         }
 
@@ -142,16 +138,6 @@ namespace Bonedead
             GUI.DrawTexture(new Rect(0, Screen.height - t, Screen.width, t), Texture2D.whiteTexture);
             GUI.DrawTexture(new Rect(0, 0, t, Screen.height), Texture2D.whiteTexture);
             GUI.DrawTexture(new Rect(Screen.width - t, 0, t, Screen.height), Texture2D.whiteTexture);
-            GUI.color = old;
-        }
-
-        static void Bar(Rect r, float fill, Color c)
-        {
-            var old = GUI.color;
-            GUI.color = new Color(0f, 0f, 0f, 0.6f);
-            GUI.DrawTexture(r, Texture2D.whiteTexture);
-            GUI.color = c;
-            GUI.DrawTexture(new Rect(r.x, r.y, r.width * fill, r.height), Texture2D.whiteTexture);
             GUI.color = old;
         }
 

@@ -139,6 +139,37 @@ namespace Bonedead
         [Tooltip("Seconds the blood takes to clear after a respawn.")]
         public float RespawnClearTime = 0.6f;
 
+        [Header("Health ring HUD (bottom centre)")]
+        [Tooltip("Height of the ring on a 1080 px tall screen.")]
+        public float RingHeight = 250f;
+        [Tooltip("Gap from the bottom of the screen (px at 1080).")]
+        public float RingBottomOffset = 4f;
+        public Color RingHealthColor = new Color(0.8f, 0.06f, 0.1f, 1f);
+        [Tooltip("The part just lost, fading down after a hit.")]
+        public Color RingHealthLostColor = new Color(1f, 0.8f, 0.7f, 0.9f);
+        public Color RingManaColor = new Color(0.15f, 0.42f, 1f, 1f);
+        [Tooltip("Magic shield, stacked above the HP on the right half.")]
+        public Color RingShieldColor = new Color(0.72f, 0.42f, 1f, 1f);
+        [Tooltip("The empty vessels.")]
+        public Color RingEmptyColor = new Color(0.05f, 0.03f, 0.04f, 0.85f);
+        [Tooltip("Behind the face.")]
+        public Color RingFaceBackColor = new Color(0.07f, 0.05f, 0.06f, 1f);
+        [Tooltip("HP share at or below which the face changes: half, then low.")]
+        public float FaceHalfBelow = 0.5f;
+        public float FaceLowBelow = 0.2f;
+        [Tooltip("Seconds the hurt face shows after HP goes down, and how hard it shakes (px at 1080).")]
+        public float HitFaceTime = 0.5f;
+        public float HitFaceShake = 7f;
+        [Tooltip("Face size inside the circle (1 = fits the circle) and its shift (share of the circle, + = up).")]
+        public float FaceZoom = 1.2f;
+        public Vector2 FaceOffset = new Vector2(0f, -0.06f);
+        [Tooltip("The ring PNG: centre of its vessels, measured in texture pixels from the bottom-left corner.")]
+        public Vector2 RingCenterPx = new Vector2(616f, 704f);
+        [Tooltip("Inner and outer radius of the vessels (texture px), and of the opening the face shows through.")]
+        public float RingInnerPx = 426f;
+        public float RingOuterPx = 476f;
+        public float RingFacePx = 414f;
+
         [Header("Sounds (empty = silent; hooks for future SFX)")]
         public SfxEntry[] Sounds = new SfxEntry[0];
 

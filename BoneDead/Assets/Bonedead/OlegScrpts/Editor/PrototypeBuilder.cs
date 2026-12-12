@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using Unity.Netcode;
 using Unity.Netcode.Components;
 using Unity.Netcode.Transports.UTP;
@@ -919,6 +920,14 @@ namespace Bonedead.EditorTools
                 frame.sprite = sprite;
                 frame.raycastTarget = false;
             }
+
+            // HP / mana ring with the hero's face (team art in Assets/Sprites, read only), over the frame.
+            var ring = new GameObject("HealthRing", typeof(RectTransform)).AddComponent<HealthRingHud>();
+            ring.transform.SetParent(go.transform, false);
+            Sprite Art(string path) => AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>().FirstOrDefault();
+            SetRefs(ring, ("ring", Art("Assets/Sprites/HealthRing.png")), ("faceFull", Art("Assets/Sprites/Faces/face_Full.png")),
+                ("faceHalf", Art("Assets/Sprites/Faces/face_Half.png")), ("faceLow", Art("Assets/Sprites/Faces/face_SMALLHP.png")),
+                ("faceHit", Art("Assets/Sprites/Faces/face_Hit.png")));
         }
 
         /// Imports Art/Hands/<name>.png as a transparent single sprite; null if the PNG is not there yet.

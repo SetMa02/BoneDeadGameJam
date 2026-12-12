@@ -69,11 +69,29 @@ MonoBehaviour:
   MagicWoundFlame: {r: 0.55, g: 0.85, b: 1, a: 0.95}
   MagicWoundFlameLength: 0.35
   DeathCoverTime: 1.6
-  DeathColor: {r: 0.3, g: 0.01, b: 0.04, a: 1}
-  DeathDripColor: {r: 0.5, g: 0.02, b: 0.07, a: 1}
+  DeathColor: {r: 0.06918234, g: 0.06918234, b: 0.06918234, a: 1}
+  DeathDripColor: {r: 0.18867922, g: 0.18867922, b: 0.18867922, a: 1}
   DeathDrips: 46
   DeathButtonsDelay: 0.4
   RespawnClearTime: 0.6
+  RingHeight: 250
+  RingBottomOffset: 4
+  RingHealthColor: {r: 0.8, g: 0.06, b: 0.1, a: 1}
+  RingHealthLostColor: {r: 1, g: 0.8, b: 0.7, a: 0.9}
+  RingManaColor: {r: 0.15, g: 0.42, b: 1, a: 1}
+  RingShieldColor: {r: 0.72, g: 0.42, b: 1, a: 1}
+  RingEmptyColor: {r: 0.05, g: 0.03, b: 0.04, a: 0.85}
+  RingFaceBackColor: {r: 0.07, g: 0.05, b: 0.06, a: 1}
+  FaceHalfBelow: 0.5
+  FaceLowBelow: 0.2
+  HitFaceTime: 0.5
+  HitFaceShake: 7
+  FaceZoom: 1.2
+  FaceOffset: {x: 0, y: -0.06}
+  RingCenterPx: {x: 616, y: 704}
+  RingInnerPx: 426
+  RingOuterPx: 476
+  RingFacePx: 414
   Sounds:
   - Cue: 0
     Clips:

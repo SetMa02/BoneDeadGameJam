@@ -74,7 +74,7 @@ namespace Bonedead
             var frames = config.IdleFrames;
             if (frames.Length == 0) return picture.sprite;
             float rate = state.State == ZombieState.Chase ? config.WalkFrameRate : config.IdleFrameRate;
-            return frames[(int)(age * rate) % frames.Length];
+            return frames[(int)(Mathf.Max(0f, age) * rate) % frames.Length]; // age < 0 on a client right after a state change
         }
 
         Color Fade(float age)
