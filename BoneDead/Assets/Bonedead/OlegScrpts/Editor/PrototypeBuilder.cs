@@ -37,7 +37,8 @@ namespace Bonedead.EditorTools
             var mats = new Materials();
             var inventoryConfig = CreateItems();
             var worldItemPrefab = CreateWorldItemPrefab(inventoryConfig);
-            var bodyPrefab = CreateBodyPrefab(config, inventoryConfig, worldItemPrefab);
+            var fireballPrefab = CreateFireballPrefab();
+            var bodyPrefab = CreateBodyPrefab(config, inventoryConfig, worldItemPrefab, fireballPrefab);
             var zombiePrefab = CreateZombiePrefab(CreateZombieConfig(config));
             CreateScene(bodyPrefab, zombiePrefab, mats);
             ConfigurePlayer();
@@ -70,14 +71,126 @@ namespace Bonedead.EditorTools
             var shieldBehaviour = LoadOrCreate<ItemBehaviourConfig>($"{ItemsFolder}/ShieldBehaviour.asset", out bool newShield);
             if (newShield) { shieldBehaviour.RecoveryTime = 0.25f; EditorUtility.SetDirty(shieldBehaviour); }
             var shield = Definition("Shield", 2, ItemKind.Shield, shieldBehaviour, DrawShield);
+            var book = Definition("Spellbook", 3, ItemKind.Spellbook, CreateSpellbookBehaviour(), DrawBook);
 
             var inventory = LoadOrCreate<InventoryConfig>(InventoryConfigPath);
-            if (inventory.Items == null || inventory.Items.Length == 0)
+            var items = new System.Collections.Generic.List<ItemDefinition>(inventory.Items ?? new ItemDefinition[0]);
+            foreach (var def in new[] { sword, shield, book })
+                if (!items.Contains(def)) items.Add(def); // new kinds join an existing list, edits are kept
+            if (items.Count != (inventory.Items?.Length ?? 0))
             {
-                inventory.Items = new[] { sword, shield };
+                inventory.Items = items.ToArray();
                 EditorUtility.SetDirty(inventory);
             }
             return inventory;
+        }
+
+        /// The book's three spells (GDD: Fireball, Arcane Barrier, Heal). Values only on first creation.
+        static ItemBehaviourConfig CreateSpellbookBehaviour()
+        {
+            Directory.CreateDirectory($"{ItemsFolder}/Spells");
+            SpellConfig Spell(string name, SpellKind kind, float cost, float castTime, Color color)
+            {
+                var spell = LoadOrCreate<SpellConfig>($"{ItemsFolder}/Spells/{name}.asset", out bool created);
+                if (!created) return spell;
+                spell.Kind = kind;
+                spell.DisplayName = ObjectNames.NicifyVariableName(name);
+                spell.ManaCost = cost;
+                spell.CastTime = castTime;
+                spell.Color = color;
+                EditorUtility.SetDirty(spell);
+                return spell;
+            }
+            var behaviour = LoadOrCreate<ItemBehaviourConfig>($"{ItemsFolder}/SpellbookBehaviour.asset", out bool newBook);
+            if (newBook) behaviour.RecoveryTime = 0.5f;
+            if (behaviour.Spells == null || behaviour.Spells.Length == 0)
+                behaviour.Spells = new[]
+                {
+                    Spell("Fireball", SpellKind.Fireball, 40f, 0.6f, new Color(1f, 0.5f, 0.1f)),
+                    Spell("ArcaneBarrier", SpellKind.ArcaneBarrier, 50f, 0.8f, new Color(0.65f, 0.35f, 1f)),
+                    Spell("Heal", SpellKind.Heal, 60f, 0.5f, new Color(0.3f, 1f, 0.4f)),
+                };
+            EditorUtility.SetDirty(behaviour);
+            return behaviour;
+        }
+
+        /// Server-flown fireball: NetworkTransform (position), an orb billboard, a trail and a burst.
+        static Fireball CreateFireballPrefab()
+        {
+            var go = new GameObject("Fireball") { layer = 2 }; // Ignore Raycast: never blocks a sight line
+            go.AddComponent<NetworkObject>();
+            var nt = go.AddComponent<NetworkTransform>();
+            nt.AuthorityMode = NetworkTransform.AuthorityModes.Server;
+            nt.SyncRotAngleX = nt.SyncRotAngleY = nt.SyncRotAngleZ = false;
+            nt.SyncScaleX = nt.SyncScaleY = nt.SyncScaleZ = false;
+            nt.Interpolate = true;
+
+            var orb = new GameObject("Orb") { layer = 2 }.AddComponent<SpriteRenderer>();
+            orb.transform.SetParent(go.transform, false);
+            orb.transform.localScale = Vector3.one * 0.5f;
+            orb.sharedMaterial = SpriteUnlitMaterial();
+            orb.sprite = PlaceholderSprite("Fireball_Orb", 64, 64, (u, v) =>
+            {
+                float d = new Vector2(u - 0.5f, v - 0.5f).magnitude * 2f;
+                return d > 1f ? Color.clear : new Color(1f, Mathf.Lerp(0.95f, 0.35f, d), Mathf.Lerp(0.6f, 0f, d), Mathf.Clamp01(1.4f - d * 1.4f));
+            });
+
+            var trail = Particles(go.transform, "Trail");
+            var main = trail.main;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.25f, 0.5f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.1f, 0.4f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.16f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.8f, 0.3f), new Color(1f, 0.35f, 0.05f));
+            var emission = trail.emission;
+            emission.rateOverTime = 0f;
+            emission.rateOverDistance = 30f;
+
+            var burst = Particles(go.transform, "Burst");
+            main = burst.main;
+            main.loop = false;
+            main.duration = 0.5f;
+            main.playOnAwake = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.8f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1f, 4f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.35f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.9f, 0.4f), new Color(1f, 0.3f, 0.05f));
+            main.gravityModifier = -0.15f; // embers drift up
+            emission = burst.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 70) });
+
+            var ball = go.AddComponent<Fireball>();
+            SetRefs(ball, ("orb", orb), ("trail", trail), ("burst", burst));
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{ItemsFolder}/Fireball.prefab");
+            Object.DestroyImmediate(go);
+            RegisterNetworkPrefab(prefab);
+            return prefab.GetComponent<Fireball>();
+        }
+
+        // Soft glowing dots in world space that shrink and fade.
+        static ParticleSystem Particles(Transform parent, string name)
+        {
+            var ps = new GameObject(name) { layer = 2 }.AddComponent<ParticleSystem>();
+            ps.transform.SetParent(parent, false);
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 150;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 0.12f;
+            var size = ps.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.2f));
+            var color = ps.colorOverLifetime;
+            color.enabled = true;
+            var fade = new Gradient();
+            fade.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(0.5f, 0.2f, 0.1f), 1f) },
+                         new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+            color.color = fade;
+            ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = AshMaterial();
+            return ps;
         }
 
         static ItemDefinition Definition(string name, ushort id, ItemKind kind, ItemBehaviourConfig behaviour, System.Func<float, float, bool, Color> draw)
@@ -90,7 +203,7 @@ namespace Bonedead.EditorTools
                 def.Kind = kind;
                 def.Behaviour = behaviour;
             }
-            int w = kind == ItemKind.Sword ? 128 : 256;
+            int w = kind == ItemKind.Sword ? 128 : 256; // a book is square like the shield
             int h = kind == ItemKind.Sword ? 512 : 256;
             if (def.Icon == null) def.Icon = PlaceholderSprite($"{name}_Icon", w / 2, h / 2, (u, v) => draw(u, v, false));
             if (def.LeftHandSprite == null) def.LeftHandSprite = PlaceholderSprite($"{name}_LeftHand", w, h, (u, v) => draw(u, v, false));
@@ -109,6 +222,17 @@ namespace Bonedead.EditorTools
             if (v > 0.06f && v <= 0.25f && x < 0.06f) return new Color(0.35f, 0.2f, 0.1f);
             if (new Vector2(x, (v - 0.04f) * 4f).magnitude < 0.12f) return new Color(0.75f, 0.6f, 0.2f);
             return Color.clear;
+        }
+
+        static Color DrawBook(float u, float v, bool mirrored)
+        {
+            if (u < 0.12f || u > 0.88f || v < 0.08f || v > 0.92f) return Color.clear;
+            if (u > 0.82f) return new Color(0.92f, 0.88f, 0.75f);                      // page edges
+            if (u < 0.17f || v < 0.13f || v > 0.87f || u > 0.77f) return new Color(0.75f, 0.6f, 0.2f); // gold trim
+            float d = new Vector2(u - 0.47f, v - 0.5f).magnitude;
+            if (d > 0.17f && d < 0.21f) return new Color(0.6f, 0.4f, 1f);              // rune ring
+            if (d < 0.05f) return new Color(0.8f, 0.6f, 1f);
+            return new Color(0.35f, 0.08f, 0.12f);                                       // leather
         }
 
         static Color DrawShield(float u, float v, bool mirrored)
@@ -176,7 +300,7 @@ namespace Bonedead.EditorTools
             return AssetDatabase.LoadAssetAtPath<Material>(path);
         }
 
-        static SharedBody CreateBodyPrefab(MovementConfig config, InventoryConfig inventoryConfig, WorldItem worldItemPrefab)
+        static SharedBody CreateBodyPrefab(MovementConfig config, InventoryConfig inventoryConfig, WorldItem worldItemPrefab, Fireball fireballPrefab)
         {
             var go = new GameObject("SharedBody");
             var cc = go.AddComponent<CharacterController>();
@@ -205,7 +329,8 @@ namespace Bonedead.EditorTools
             var body = go.AddComponent<SharedBody>();
             go.AddComponent<HandsNetwork>();
             go.AddComponent<ChimeraHealth>();
-            SetRefs(go.AddComponent<InventoryNetwork>(), ("config", inventoryConfig), ("worldItemPrefab", worldItemPrefab), ("dropOrigin", dropOrigin));
+            SetRefs(go.AddComponent<InventoryNetwork>(), ("config", inventoryConfig), ("worldItemPrefab", worldItemPrefab), ("dropOrigin", dropOrigin),
+                ("fireballPrefab", fireballPrefab));
             var so = new SerializedObject(body);
             so.FindProperty("config").objectReferenceValue = config;
             so.FindProperty("head").objectReferenceValue = head;
@@ -537,6 +662,7 @@ namespace Bonedead.EditorTools
         {
             var sword = AssetDatabase.LoadAssetAtPath<ItemDefinition>($"{ItemsFolder}/Sword.asset");
             var shield = AssetDatabase.LoadAssetAtPath<ItemDefinition>($"{ItemsFolder}/Shield.asset");
+            var book = AssetDatabase.LoadAssetAtPath<ItemDefinition>($"{ItemsFolder}/Spellbook.asset");
             var root = new GameObject("Items").transform;
             void Put(ItemDefinition def, float x, float z)
             {
@@ -546,6 +672,7 @@ namespace Bonedead.EditorTools
                 point.Item = def;
             }
             Put(sword, 0f, -0.7f); Put(shield, 0f, 0f);           // in view at spawn
+            Put(book, 0.5f, -0.4f);                               // in view too, picked up third
             Put(sword, 3f, -3f); Put(shield, -3f, -3f);          // start room corners
             Put(sword, -3f, 3f); Put(shield, 3f, 3f);
             Put(sword, 0f, 10f); Put(shield, 0f, 14f);           // corridor

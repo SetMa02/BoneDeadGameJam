@@ -5,6 +5,7 @@ namespace Bonedead
     /// What a hand does with an item. Sword: a mouse gesture (hold LMB, swing, release) = attack
     /// Windup -> Strike (hit resolved once) -> Recovery; damage follows the swing speed.
     /// Shield: hold LMB = Block; a blocked hit throws the hand back (recoil). Release -> Recovery.
+    /// Spellbook: LMB casts the selected spell (RMB = next), see Spells; RecoveryTime follows every cast.
     /// Swing speeds are in hand-pose units per second (the screen is 2 units wide), so they do not depend
     /// on the resolution, the mouse DPI setting or the frame rate.
     [CreateAssetMenu(menuName = "Bonedead/Item Behaviour")]
@@ -34,6 +35,10 @@ namespace Bonedead
         [Tooltip("How far (m) from the head the blade reaches, and the half-angle (deg) around the view it covers.")]
         public float Reach = 2.2f;
         public float ConeAngle = 35f;
+
+        [Header("Spellbook")]
+        [Tooltip("The spells this book holds, in RMB order.")]
+        public SpellConfig[] Spells = new SpellConfig[0];
 
         [Header("Shield: block area and recoil")]
         [Tooltip("Blocking area = the shield picture on screen times this (1 = exactly the picture).")]

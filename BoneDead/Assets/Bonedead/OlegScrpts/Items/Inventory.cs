@@ -126,6 +126,10 @@ namespace Bonedead
         public float Damage { get; private set; }
         /// Counts Strike phases entered; the owner resolves each hit once (a long frame may skip past Strike).
         public int StrikeCount { get; private set; }
+        /// Spellbook: the spell being cast (its effect fires on entering Strike; Heal channels through Strike).
+        public SpellConfig Spell { get; private set; }
+        public double StrikeStart { get; private set; }
+        float strikeTime;
 
         /// The item in this hand changed (already checked to be Idle): old behaviour is dropped entirely.
         public void SetItem(ItemDefinition def)
@@ -147,8 +151,29 @@ namespace Bonedead
             if (!IsIdle) return "Hand is busy";
             Power = power;
             Damage = damage;
+            Spell = null;
+            strikeTime = item.Behaviour.StrikeTime;
             Enter(HandAction.Windup, now + item.Behaviour.WindupTime);
             return null;
+        }
+
+        /// Starts casting `spell` from the book in this hand (mana is the caller's business).
+        public string TryCast(double now, SpellConfig spell)
+        {
+            if (item == null || item.Kind != ItemKind.Spellbook) return "No spellbook in this hand";
+            if (spell == null) return "No such spell";
+            if (!IsIdle) return "Hand is busy";
+            Spell = spell;
+            Power = 1f;
+            strikeTime = spell.EffectTime(item.Behaviour.StrikeTime);
+            Enter(HandAction.Windup, now + spell.CastTime);
+            return null;
+        }
+
+        /// Cuts a channel (Heal) short: straight to Recovery.
+        public void Interrupt(double now)
+        {
+            if (State == HandAction.Strike) Enter(HandAction.Recovery, now + item.Behaviour.RecoveryTime);
         }
 
         public void SetBlockHeld(bool held, double now)
@@ -163,7 +188,7 @@ namespace Bonedead
             if (now < Until) return;
             switch (State)
             {
-                case HandAction.Windup: Enter(HandAction.Strike, Until + item.Behaviour.StrikeTime); StrikeCount++; break;
+                case HandAction.Windup: StrikeStart = Until; Enter(HandAction.Strike, Until + strikeTime); StrikeCount++; break;
                 case HandAction.Strike: Enter(HandAction.Recovery, Until + item.Behaviour.RecoveryTime); break;
                 case HandAction.Recovery:
                     State = HandAction.Idle;

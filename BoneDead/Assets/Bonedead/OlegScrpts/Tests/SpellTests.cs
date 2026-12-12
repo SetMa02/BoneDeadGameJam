@@ -1,0 +1,120 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace Bonedead.Tests
+{
+    /// Spellbook casting phases in the hand and the fireball's flight check.
+    public class SpellTests
+    {
+        readonly List<Object> objects = new List<Object>();
+        HandActionMachine hand;
+        ItemDefinition book;
+        SpellConfig fireball, heal;
+
+        T Make<T>() where T : ScriptableObject
+        {
+            var o = ScriptableObject.CreateInstance<T>();
+            objects.Add(o);
+            return o;
+        }
+
+        [SetUp]
+        public void SetUp()
+        {
+            fireball = Make<SpellConfig>();
+            fireball.Kind = SpellKind.Fireball;
+            fireball.CastTime = 0.6f;
+            heal = Make<SpellConfig>();
+            heal.Kind = SpellKind.Heal;
+            heal.CastTime = 0.5f;
+            heal.HealDuration = 3f;
+            book = Make<ItemDefinition>();
+            book.Kind = ItemKind.Spellbook;
+            book.Behaviour = Make<ItemBehaviourConfig>();
+            book.Behaviour.Spells = new[] { fireball, heal };
+            hand = new HandActionMachine();
+            hand.SetItem(book);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (var o in objects) Object.DestroyImmediate(o);
+            objects.Clear();
+        }
+
+        [Test]
+        public void CastWindsUpThenFiresOnceThenRecovers()
+        {
+            Assert.IsNull(hand.TryCast(10, fireball));
+            Assert.AreEqual(HandAction.Windup, hand.State);
+            Assert.AreEqual("Hand is busy", hand.TryCast(10.1, fireball), "no second cast while casting");
+            hand.Tick(10.59);
+            Assert.AreEqual(0, hand.StrikeCount, "effect waits for the whole CastTime");
+            hand.Tick(10.61);
+            Assert.AreEqual(1, hand.StrikeCount);
+            Assert.AreSame(fireball, hand.Spell);
+            hand.Tick(10.6 + book.Behaviour.StrikeTime + book.Behaviour.RecoveryTime + 0.01);
+            Assert.IsTrue(hand.IsIdle);
+            Assert.AreEqual(1, hand.StrikeCount);
+        }
+
+        [Test]
+        public void HealChannelsAndCanBeInterrupted()
+        {
+            hand.TryCast(0, heal);
+            hand.Tick(0.5);
+            Assert.AreEqual(HandAction.Strike, hand.State);
+            Assert.AreEqual(0.5, hand.StrikeStart, 1e-9);
+            hand.Tick(3.4);
+            Assert.AreEqual(HandAction.Strike, hand.State, "channel lasts HealDuration");
+            hand.Interrupt(3.4);
+            Assert.AreEqual(HandAction.Recovery, hand.State);
+        }
+
+        [Test]
+        public void OnlyABookCasts()
+        {
+            var sword = Make<ItemDefinition>();
+            sword.Kind = ItemKind.Sword;
+            sword.Behaviour = Make<ItemBehaviourConfig>();
+            hand.SetItem(sword);
+            Assert.IsNotNull(hand.TryCast(0, fireball));
+            hand.SetItem(null);
+            Assert.IsNotNull(hand.TryCast(0, fireball));
+            Assert.IsTrue(book.Equippable);
+        }
+
+        [Test]
+        public void SwordAttackIsNotTakenForASpell()
+        {
+            hand.TryCast(0, fireball);
+            hand.Tick(5);
+            var sword = Make<ItemDefinition>();
+            sword.Kind = ItemKind.Sword;
+            sword.Behaviour = Make<ItemBehaviourConfig>();
+            hand.SetItem(sword);
+            Assert.IsNull(hand.TryAttack(6));
+            Assert.IsNull(hand.Spell);
+        }
+
+        [Test]
+        public void FireballStopsAtAWallAndIgnoresTheCaster()
+        {
+            var caster = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            objects.Add(caster);
+            objects.Add(wall);
+            wall.transform.position = new Vector3(0f, 1f, 5f);
+            wall.transform.localScale = new Vector3(4f, 4f, 0.2f);
+            Physics.SyncTransforms();
+            var casterCollider = caster.GetComponent<Collider>();
+            Vector3 start = new Vector3(0f, 1f, 0f); // inside the caster's own capsule
+            Assert.IsTrue(Fireball.Sweep(start, Vector3.forward, 10f, 0.15f, Physics.DefaultRaycastLayers, casterCollider, out float at));
+            Assert.AreEqual(4.9f - 0.15f, at, 0.02f);
+            Assert.IsFalse(Fireball.Sweep(start, Vector3.forward, 3f, 0.15f, Physics.DefaultRaycastLayers, casterCollider, out _));
+            Assert.IsFalse(Fireball.Sweep(start, Vector3.back, 10f, 0.15f, Physics.DefaultRaycastLayers, casterCollider, out _), "own body never stops it");
+        }
+    }
+}

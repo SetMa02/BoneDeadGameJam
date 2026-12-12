@@ -88,18 +88,28 @@ namespace Bonedead
             }
 
             float mirror = side == Side.Left ? 1f : -1f;
-            ItemPose(inventory.ActionOf(side), inventory.SwingPowerOf(side), out float angle, out float scale);
+            var action = inventory.ActionOf(side);
+            ItemPose(action, inventory.SwingPowerOf(side), def.Kind, out float angle, out float scale);
+            // A book glows in its spell's colour while casting / channelling.
+            var spell = def.Kind == ItemKind.Spellbook && (action == HandAction.Windup || action == HandAction.Strike) ? inventory.SelectedSpell(side) : null;
+            image.color = spell != null ? Color.Lerp(Color.white, spell.Color, 0.6f + 0.4f * Mathf.Sin(Time.time * 12f)) : Color.white;
             var rect = image.rectTransform;
             rect.anchoredPosition = new Vector2(ItemOffset.x * mirror, ItemOffset.y);
             rect.localEulerAngles = new Vector3(0f, 0f, angle * mirror);
             rect.localScale = Vector3.one * scale;
         }
 
-        // A harder swing winds up further and strikes through further.
-        static void ItemPose(HandAction action, float power, out float angle, out float scale)
+        // A harder swing winds up further and strikes through further. A book is raised, not swung.
+        static void ItemPose(HandAction action, float power, ItemKind kind, out float angle, out float scale)
         {
             float swing = Mathf.Lerp(0.6f, 1.3f, power);
             angle = 0f; scale = 1f;
+            if (kind == ItemKind.Spellbook)
+            {
+                if (action == HandAction.Windup) { angle = 8f; scale = 1.15f; }
+                else if (action == HandAction.Strike) { angle = -6f; scale = 1.25f; }
+                return;
+            }
             switch (action)
             {
                 case HandAction.Windup: angle = 25f * swing; break;
@@ -130,7 +140,7 @@ namespace Bonedead
             Vector2 pivot = (isLeft ? Vector2.zero : new Vector2(canvas.x, 0f)) + anchored;
             float handAngle = (isLeft ? LeftRotation : RightRotation) - pose.x * input.Config.MaxTilt;
 
-            ItemPose(action, 0f, out float itemAngle, out float scale);
+            ItemPose(action, 0f, inventory.HandDef(side).Kind, out float itemAngle, out float scale);
             float itemH = ItemHeight * scale, itemW = itemH * sprite.rect.width / sprite.rect.height;
             Vector2 itemPivot = new Vector2(hand.x * 0.5f * mirror, hand.y) + new Vector2(ItemOffset.x * mirror, ItemOffset.y);
             Vector2 centre = itemPivot + Rotate(new Vector2(0f, itemH * 0.5f), itemAngle * mirror);

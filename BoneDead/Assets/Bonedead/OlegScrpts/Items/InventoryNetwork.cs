@@ -10,7 +10,7 @@ namespace Bonedead
     /// Slots: [0] P1 weapon, [1] P2 weapon, then P1's pockets, then P2's pockets (see Inventory).
     /// Over the network go only instance ids + definition ids; sprites and assets are in every build.
     [RequireComponent(typeof(SharedBody))]
-    public class InventoryNetwork : NetworkBehaviour
+    public partial class InventoryNetwork : NetworkBehaviour
     {
 
         public static InventoryNetwork Instance { get; private set; }
@@ -211,6 +211,8 @@ namespace Bonedead
             double now = body.ServerNow;
             leftHand.Tick(now);
             rightHand.Tick(now);
+            TickChannel(leftHand, Side.Left, Time.deltaTime);
+            TickChannel(rightHand, Side.Right, Time.deltaTime);
             ResolveStrikes(leftHand, ref leftStrikesDone, Side.Left);
             ResolveStrikes(rightHand, ref rightStrikesDone, Side.Right);
             PublishAction(LeftAction, leftHand, Side.Left);
@@ -222,6 +224,11 @@ namespace Bonedead
         {
             if (hand.StrikeCount == done) return;
             done = hand.StrikeCount;
+            if (hand.Spell != null)
+            {
+                CastSpell(hand, side);
+                return;
+            }
             var sword = hand.Item != null ? hand.Item.Behaviour : null;
             if (sword == null) return;
 
@@ -278,8 +285,10 @@ namespace Bonedead
         void PublishAction(NetworkVariable<HandAction> variable, HandActionMachine hand, Side side)
         {
             if (variable.Value == hand.State) return;
+            if (variable.Value == HandAction.Strike && hand.Spell != null && hand.Spell.Kind == SpellKind.Heal)
+                Debug.Log($"[Bonedead] {side} Heal channel over: HP {ChimeraHealth.Instance?.Health.Value:0.#}");
             variable.Value = hand.State;
-            Debug.Log($"[Bonedead] {side} hand: {hand.State} ({Name(inventory.Hand(side))}){(hand.HitboxActive ? " hitbox ON" : "")}");
+            Debug.Log($"[Bonedead] {side} hand: {hand.State} ({Name(inventory.Hand(side))}){(hand.HitboxActive && hand.Spell == null ? " hitbox ON" : "")}");
         }
 
         Side Sender(RpcParams p) => SessionController.Instance.SideOf(p.Receive.SenderClientId);
@@ -297,7 +306,7 @@ namespace Bonedead
         void Finish(RpcParams p, string error, string success)
         {
             if (error == null) Publish();
-            Debug.Log($"[Bonedead] Inventory: {error ?? success} (from {Sender(p)})");
+            Debug.Log($"[Bonedead] Inventory: {error ?? success} (from {Sender(p)})"); // shared by item use (casts) too
             ResultRpc(error == null, error ?? success, RpcTarget.Single(p.Receive.SenderClientId, RpcTargetUse.Temp));
         }
 

@@ -181,6 +181,9 @@ MonoBehaviour:
   maxHealth: 100
   startMagicShield: 0
   magicShieldTestAmount: 30
+  maxMana: 100
+  manaRegenPerSecond: 2
+  manaTestCost: 30
 --- !u!114 &4594804279006526764
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -194,6 +197,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.InventoryNetwork
   ShowTopMostFoldoutHeaderGroup: 1
+  fireballPrefab: {fileID: 6972842949113664770, guid: 3730a8c5cac20e044ac00ed71ec3fe3e, type: 3}
+  fireballOffset: {x: 0.25, y: -0.25, z: 0.6}
+  fireballAimDistance: 20
   config: {fileID: 11400000, guid: f540153352c7dcc4c8ea0f173b26f052, type: 2}
   worldItemPrefab: {fileID: 3194450350442135096, guid: 10c0730641439454cb023e0c9af6fb07, type: 3}
   dropOrigin: {fileID: 3732230380786807101}

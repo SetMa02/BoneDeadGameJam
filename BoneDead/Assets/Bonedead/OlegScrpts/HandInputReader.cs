@@ -21,6 +21,9 @@ namespace Bonedead
         uint usedItemId;
         // Test aids: scripted sword swings ("-autoSwipe fast|slow|jitter") and a fixed hand pose ("-holdPose 0.3,0.2").
         string autoSwipe;
+        // Test aid: "-autoCast fireball|barrier|heal" selects that spell in the book hand and casts it every 4 server seconds.
+        string autoCast;
+        float nextAutoSelect;
         Vector2? holdPose;
         double autoSwipeStart = double.NegativeInfinity;
         long lastAutoSecond;
@@ -41,6 +44,8 @@ namespace Bonedead
             autoUse = System.Array.IndexOf(args, "-autoUse") >= 0;
             int i = System.Array.IndexOf(args, "-autoSwipe");
             if (i >= 0 && i + 1 < args.Length) autoSwipe = args[i + 1].ToLowerInvariant();
+            i = System.Array.IndexOf(args, "-autoCast");
+            if (i >= 0 && i + 1 < args.Length) autoCast = args[i + 1].ToLowerInvariant();
             i = System.Array.IndexOf(args, "-holdPose");
             if (i >= 0 && i + 1 < args.Length)
             {
@@ -78,7 +83,7 @@ namespace Bonedead
 
             var body = SharedBody.Instance;
             bool sessionActive = body != null && body.Hud.Value.SessionActive;
-            bool scripted = demo || holdPose.HasValue || autoSwipe != null;
+            bool scripted = demo || holdPose.HasValue || autoSwipe != null || autoCast != null;
             Driving = sessionActive && (scripted || (movementInput.HasControl && Mouse.current != null));
 
             var side = SessionController.Instance.LocalSide;
@@ -120,6 +125,7 @@ namespace Bonedead
                 return;
             }
             if (def.Kind == ItemKind.Shield) SendBlock(inventory, lmb);
+            else if (def.Kind == ItemKind.Spellbook) UseBook(inventory, side);
             else if (def.Kind == ItemKind.Sword)
             {
                 // Gesture: press LMB, swing the hand, release. Speed = fastest stretch of the swing over a fixed window.
@@ -134,6 +140,40 @@ namespace Bonedead
                     if (autoSwipe != null) Debug.Log($"[Bonedead] Swipe {autoSwipe}: distance {swipe.Distance:0.00}, speed {swipe.PeakSpeed:0.0} -> {(swing ? "attack sent" : "not a swing")}");
                 }
             }
+        }
+
+        // Book: LMB casts the selected spell (the server checks mana and the hand), RMB picks the next spell.
+        void UseBook(InventoryNetwork inventory, Side side)
+        {
+            var spells = inventory.BookSpells(side);
+            if (spells == null) return;
+            if (autoCast != null)
+            {
+                AutoCast(inventory, side, spells);
+                return;
+            }
+            if (demo || holdPose.HasValue || autoSwipe != null) return;
+            if (Mouse.current.rightButton.wasPressedThisFrame) inventory.RequestSelectSpell((inventory.SelectedSpellIndex(side) + 1) % spells.Length);
+            if (Mouse.current.leftButton.wasPressedThisFrame) inventory.RequestCast();
+        }
+
+        void AutoCast(InventoryNetwork inventory, Side side, SpellConfig[] spells)
+        {
+            int want = -1;
+            for (int i = 0; i < spells.Length; i++)
+                if (spells[i].Kind.ToString().ToLowerInvariant().Contains(autoCast)) want = i;
+            if (want < 0) return;
+            if (inventory.SelectedSpellIndex(side) != want)
+            {
+                if (Time.unscaledTime < nextAutoSelect) return;
+                nextAutoSelect = Time.unscaledTime + 0.5f;
+                inventory.RequestSelectSpell(want);
+                return;
+            }
+            long second = (long)System.Math.Floor(SharedBody.Instance.ServerNow);
+            if (second % 4 != 0 || second == lastAutoSecond) return;
+            lastAutoSecond = second;
+            inventory.RequestCast();
         }
 
         void SendBlock(InventoryNetwork inventory, bool held)
