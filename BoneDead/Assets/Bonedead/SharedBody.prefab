@@ -14,6 +14,7 @@ GameObject:
   - component: {fileID: 7288556646318665484}
   - component: {fileID: 4067996204764981300}
   - component: {fileID: 8995730079990610413}
+  - component: {fileID: 4594804279006526764}
   m_Layer: 0
   m_Name: SharedBody
   m_TagString: Untagged
@@ -163,6 +164,21 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.HandsNetwork
   ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &4594804279006526764
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2537452781793348576}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 10c197c6987a183429a4a6c6ed976c0d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.InventoryNetwork
+  ShowTopMostFoldoutHeaderGroup: 1
+  config: {fileID: 11400000, guid: f540153352c7dcc4c8ea0f173b26f052, type: 2}
+  worldItemPrefab: {fileID: 3194450350442135096, guid: 10c0730641439454cb023e0c9af6fb07, type: 3}
 --- !u!1 &7523398521511256982
 GameObject:
   m_ObjectHideFlags: 0

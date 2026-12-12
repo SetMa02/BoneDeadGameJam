@@ -2,6 +2,7 @@
     "name": "Bonedead.Tests",
     "references": [
         "Bonedead.Runtime",
+        "Unity.Netcode.Runtime",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
