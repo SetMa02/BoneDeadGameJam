@@ -158,7 +158,11 @@ namespace Bonedead
                 error = WorldItemRules.CheckPickup(body.Head.position, item.AimPoint, config.PickupDistance + config.PickupLagTolerance, bodyCollider, config.ObstacleLayers)
                         ?? inventory.TryAdd(item.Item.Value, Sender(p));
             var picked = item != null ? item.Item.Value : default;
-            if (error == null) item.NetworkObject.Despawn(true); // gone at once: a second request finds nothing
+            if (error == null)
+            {
+                FeelNetwork.Send(FeelCue.Pickup, item.transform.position, Sender(p));
+                item.NetworkObject.Despawn(true); // gone at once: a second request finds nothing
+            }
             Finish(p, error, $"Picked up {Name(picked)}");
         }
 
@@ -181,10 +185,12 @@ namespace Bonedead
                 if (float.IsNaN(swipeDistance) || swipeDistance < sword.MinSwipeDistance) error = "Swing too short";
                 else if (power < 0f) error = $"Swing too slow ({speed:0.0})";
             }
-            if (error == null) error = hand.TryAttack(body.ServerNow, power, sword.DamageFor(power));
+            // Low shared HP: the same swing does less (the hands are already slower: HealthSpeedCurve).
+            float weakness = ChimeraHealth.Instance != null ? GameFeel.Config.HealthDamageCurve.Evaluate(ChimeraHealth.Instance.HealthRatio) : 1f;
+            if (error == null) error = hand.TryAttack(body.ServerNow, power, sword.DamageFor(power) * weakness);
             if (error != null) { Debug.Log($"[Bonedead] {side} attack ignored: {error}"); return; }
             (side == Side.Left ? LeftSwing : RightSwing).Value = power;
-            Debug.Log($"[Bonedead] {side} swing: speed {swipeSpeed:0.0} (accepted {speed:0.0}), power {power:0.00}, damage {hand.Damage:0.#}");
+            Debug.Log($"[Bonedead] {side} swing: speed {swipeSpeed:0.0} (accepted {speed:0.0}), power {power:0.00}, damage {hand.Damage:0.#} (HP x{weakness:0.00})");
         }
 
         const double MaxSwipeAge = 1.5; // a swing is the last moment of a gesture; older poses do not count
@@ -246,7 +252,11 @@ namespace Bonedead
                 best = distance;
                 target = zombie;
             }
-            if (target != null) target.TakeDamage(hand.Damage, $"{side} sword (power {hand.Power:0.00})");
+            if (target != null)
+            {
+                target.TakeDamage(hand.Damage, $"{side} sword (power {hand.Power:0.00})");
+                FeelNetwork.Send(FeelCue.SwordHit, target.HitPoint, side, hand.Power);
+            }
             else Debug.Log($"[Bonedead] {side} sword hit nothing");
         }
 
@@ -276,6 +286,7 @@ namespace Bonedead
                     continue;
                 }
                 hands.ApplyRecoil(side, HandRecoil.PushFor(ShieldGuard.ViewOffset(head, view, attackFrom), shield), hand.Item.Id);
+                FeelNetwork.Send(FeelCue.ShieldBlock, attackFrom, side);
                 blockedBy = side;
                 return true;
             }

@@ -1,0 +1,93 @@
+using Unity.Netcode;
+using UnityEngine;
+
+namespace Bonedead
+{
+    /// Local reaction to a feel cue on this PC: camera trauma, sparks on the hands, sound. Server events
+    /// arrive through FeelNetwork (both players feel them); local ones (footsteps, swings, combo keys)
+    /// are played straight here. "-logFeel" logs every cue.
+    public static class GameFeel
+    {
+        static FeelConfig config;
+        public static FeelConfig Config
+        {
+            get => config != null ? config : config = ScriptableObject.CreateInstance<FeelConfig>();
+            set => config = value;
+        }
+
+        /// Every cue played on this PC (for future SFX/VFX listeners).
+        public static event System.Action<FeelCue, Vector3, Side, float> Played;
+
+        static readonly bool log = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-logFeel") >= 0;
+
+        public static void Play(FeelCue cue, Vector3 position, Side side = Side.None, float strength = 1f)
+        {
+            var c = Config;
+            var rig = SharedCameraRig.Instance;
+            var hands = HandsOverlay.Instance;
+            switch (cue)
+            {
+                case FeelCue.SwordHit:
+                    rig?.AddTrauma(c.SwordHitTrauma * Mathf.Lerp(0.6f, 1f, strength));
+                    hands?.Sparks(side, true, c.SwordSparkCount, c.SwordSparkColor);
+                    break;
+                case FeelCue.ShieldBlock:
+                    rig?.AddTrauma(c.ShieldBlockTrauma);
+                    hands?.Sparks(side, false, c.ShieldSparkCount, c.ShieldSparkColor);
+                    break;
+                case FeelCue.PlayerHurt: rig?.AddTrauma(c.PlayerHurtTrauma * Mathf.Clamp(strength / 15f, 0.5f, 1.5f)); break;
+                case FeelCue.BarrierHit: rig?.AddTrauma(c.BarrierHitTrauma); break;
+                case FeelCue.Footstep: rig?.AddTrauma(c.FootstepTrauma); break;
+                case FeelCue.FireballBurst:
+                    if (rig != null) rig.AddTrauma(c.FireballBurstTrauma * Mathf.Clamp01(1f - Vector3.Distance(rig.transform.position, position) / c.FireballShakeRange));
+                    break;
+            }
+            PlaySound(c, cue, position, strength);
+            Played?.Invoke(cue, position, side, strength);
+            if (log) Debug.Log($"[Bonedead] Feel {cue} {side} x{strength:0.##} trauma {(rig != null ? rig.Trauma : 0f):0.00}");
+        }
+
+        static void PlaySound(FeelConfig c, FeelCue cue, Vector3 position, float strength)
+        {
+            foreach (var entry in c.Sounds)
+            {
+                if (entry.Cue != cue || entry.Clips == null || entry.Clips.Length == 0) continue;
+                var clip = entry.Clips[Random.Range(0, entry.Clips.Length)];
+                if (clip == null) return;
+                var listener = Object.FindAnyObjectByType<AudioListener>();
+                var go = new GameObject($"Sfx {cue}");
+                go.transform.position = entry.AtListener && listener != null ? listener.transform.position : position;
+                var source = go.AddComponent<AudioSource>();
+                source.clip = clip;
+                source.volume = entry.Volume;
+                source.pitch = 1f + Random.Range(-entry.PitchJitter, entry.PitchJitter);
+                source.spatialBlend = entry.AtListener ? 0f : 1f;
+                source.Play();
+                Object.Destroy(go, clip.length / Mathf.Max(0.1f, source.pitch) + 0.1f);
+                return;
+            }
+        }
+
+        /// Camera shake for this much trauma at this time: smooth noise, strength = trauma squared.
+        public static void Shake(float trauma, float time, FeelConfig c, out Vector3 angles, out Vector3 offset)
+        {
+            float s = Mathf.Clamp01(trauma);
+            s *= s;
+            float t = time * c.ShakeFrequency;
+            angles = new Vector3(Noise(t, 0f), Noise(t, 10f), Noise(t, 20f) * 0.5f) * (c.MaxShakeAngle * s);
+            offset = new Vector3(Noise(t, 30f), Noise(t, 40f), 0f) * (c.MaxShakeOffset * s);
+        }
+
+        static float Noise(float t, float seed) => Mathf.PerlinNoise(t, seed) * 2f - 1f;
+
+        /// One step of a damped spring pulling x back to 0.
+        public static void Spring(ref float x, ref float velocity, float stiffness, float damping, float dt)
+        {
+            velocity += (-stiffness * x - damping * velocity) * dt;
+            x += velocity * dt;
+        }
+
+        /// Velocity kick that makes a critically damped spring of this stiffness peak at about `amount`.
+        public static float Impulse(float amount, float stiffness) => amount * 2.718f * Mathf.Sqrt(stiffness);
+    }
+}

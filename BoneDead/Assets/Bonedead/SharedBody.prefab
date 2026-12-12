@@ -15,6 +15,7 @@ GameObject:
   - component: {fileID: 4067996204764981300}
   - component: {fileID: 8995730079990610413}
   - component: {fileID: 1014913907322209983}
+  - component: {fileID: 7205465837647766681}
   - component: {fileID: 4594804279006526764}
   m_Layer: 0
   m_Name: SharedBody
@@ -184,6 +185,20 @@ MonoBehaviour:
   maxMana: 100
   manaRegenPerSecond: 2
   manaTestCost: 30
+--- !u!114 &7205465837647766681
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2537452781793348576}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 35a1ad8be6632b44ab1faa1b7b5d7822, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.FeelNetwork
+  ShowTopMostFoldoutHeaderGroup: 1
+  config: {fileID: 11400000, guid: 899a26d76c415a4489b4c8428501e954, type: 2}
 --- !u!114 &4594804279006526764
 MonoBehaviour:
   m_ObjectHideFlags: 0

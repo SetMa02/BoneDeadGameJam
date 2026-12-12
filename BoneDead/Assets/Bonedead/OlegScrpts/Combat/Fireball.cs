@@ -24,12 +24,14 @@ namespace Bonedead
         Collider caster;
         int mask;
         string source;
+        ZombieAI target;
+        Vector3 launchDirection;
 
         /// Server, before Spawn.
         public void Launch(SpellConfig config, Vector3 dir, Collider casterBody, int obstacleMask, string who)
         {
             spell = config;
-            direction = dir.normalized;
+            direction = launchDirection = dir.normalized;
             caster = casterBody;
             mask = obstacleMask;
             source = who;
@@ -61,6 +63,7 @@ namespace Bonedead
 
         void Fly(float dt)
         {
+            Home(dt);
             float step = spell.ProjectileSpeed * dt;
             if (Sweep(transform.position, direction, step, spell.ProjectileRadius, mask, caster, out float hitDistance))
             {
@@ -85,7 +88,8 @@ namespace Bonedead
                 zombie.TakeDamage(spell.BlastDamage, source);
                 hitCount++;
             }
-            Debug.Log($"[Bonedead] Fireball burst at {center.ToString("F2")} after {travelled:0.0} m, hit {hitCount} zombie(s)");
+            Debug.Log($"[Bonedead] Fireball burst at {center.ToString("F2")} after {travelled:0.0} m (turned {Vector3.Angle(launchDirection, direction):0}°), hit {hitCount} zombie(s)");
+            FeelNetwork.Send(FeelCue.FireballBurst, center, Side.None, hitCount);
             Invoke(nameof(Remove), burstLinger);
         }
 
@@ -110,6 +114,41 @@ namespace Bonedead
             var main = ps.main;
             main.stopAction = ParticleSystemStopAction.Destroy;
         }
+
+        // Locks on the nearest live zombie in sight ahead and turns toward it; a dead or hidden target is dropped.
+        void Home(float dt)
+        {
+            if (spell.HomingTurnRate <= 0f) return;
+            Vector3 at = transform.position;
+            if (target != null && (!target.Alive || !InSight(target, at))) target = null;
+            if (target == null)
+            {
+                float best = float.MaxValue;
+                foreach (var zombie in ZombieAI.All)
+                {
+                    if (!zombie.Alive || !InSight(zombie, at)) continue;
+                    float score = HomingScore(at, direction, zombie.HitPoint, spell.HomingRange, spell.HomingConeAngle);
+                    if (score < best) { best = score; target = zombie; }
+                }
+                if (target != null) Debug.Log($"[Bonedead] {source} homing on zombie {target.NetworkObjectId}");
+            }
+            if (target != null) direction = Steer(direction, target.HitPoint - at, spell.HomingTurnRate, dt);
+        }
+
+        bool InSight(ZombieAI zombie, Vector3 at) =>
+            ZombieAttack.Reach(at, zombie.HitPoint, spell.HomingRange, mask, caster, zombie.Body) == null;
+
+        /// Distance to a target the ball may chase (lower is better); +inf if out of range or outside the cone.
+        public static float HomingScore(Vector3 from, Vector3 flight, Vector3 target, float range, float cone)
+        {
+            Vector3 to = target - from;
+            float distance = to.magnitude;
+            return distance > range || Vector3.Angle(flight, to) > cone ? float.PositiveInfinity : distance;
+        }
+
+        /// Flight direction turned toward `toTarget` by at most turnRate * dt degrees.
+        public static Vector3 Steer(Vector3 flight, Vector3 toTarget, float turnRate, float dt) =>
+            Vector3.RotateTowards(flight, toTarget.normalized, turnRate * Mathf.Deg2Rad * dt, 0f).normalized;
 
         /// True if a ball of `radius` moving `distance` along `dir` hits something other than `ignore`;
         /// `hitDistance` is how far it gets before touching it.

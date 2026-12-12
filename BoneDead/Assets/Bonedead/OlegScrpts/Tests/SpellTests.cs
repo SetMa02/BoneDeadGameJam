@@ -118,6 +118,18 @@ namespace Bonedead.Tests
         }
 
         [Test]
+        public void FireballHomesOnTheNearestZombieAhead()
+        {
+            Vector3 at = Vector3.zero, flight = Vector3.forward;
+            Assert.AreEqual(5f, Fireball.HomingScore(at, flight, new Vector3(3f, 0f, 4f), 14f, 75f), 1e-4f);
+            Assert.IsTrue(float.IsPositiveInfinity(Fireball.HomingScore(at, flight, new Vector3(0f, 0f, 20f), 14f, 75f)), "too far");
+            Assert.IsTrue(float.IsPositiveInfinity(Fireball.HomingScore(at, flight, new Vector3(0f, 0f, -3f), 14f, 75f)), "behind");
+            var turned = Fireball.Steer(flight, Vector3.right, 150f, 0.1f);
+            Assert.AreEqual(15f, Vector3.Angle(flight, turned), 0.01f, "turn rate caps the turn");
+            Assert.AreEqual(0f, Vector3.Angle(Vector3.right, Fireball.Steer(flight, Vector3.right, 150f, 1f)), 0.01f, "never overshoots");
+        }
+
+        [Test]
         public void FireballStopsAtAWallAndIgnoresTheCaster()
         {
             var caster = GameObject.CreatePrimitive(PrimitiveType.Capsule);

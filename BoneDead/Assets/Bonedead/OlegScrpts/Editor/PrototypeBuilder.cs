@@ -330,6 +330,7 @@ namespace Bonedead.EditorTools
             var body = go.AddComponent<SharedBody>();
             go.AddComponent<HandsNetwork>();
             go.AddComponent<ChimeraHealth>();
+            SetRefs(go.AddComponent<FeelNetwork>(), ("config", CreateFeelConfig()));
             SetRefs(go.AddComponent<InventoryNetwork>(), ("config", inventoryConfig), ("worldItemPrefab", worldItemPrefab), ("dropOrigin", dropOrigin),
                 ("fireballPrefab", fireballPrefab));
             var so = new SerializedObject(body);
@@ -758,6 +759,21 @@ namespace Bonedead.EditorTools
             PlayerSettings.defaultScreenHeight = 720;
             PlayerSettings.resizableWindow = true;
             PlayerSettings.forceSingleInstance = false;
+        }
+
+        /// Game feel values; on creation one empty sound slot per cue, ready for clips.
+        static FeelConfig CreateFeelConfig()
+        {
+            var feel = LoadOrCreate<FeelConfig>("Assets/Bonedead/FeelConfig.asset", out bool created);
+            if (!created) return feel;
+            var cues = (FeelCue[])System.Enum.GetValues(typeof(FeelCue));
+            feel.Sounds = System.Array.ConvertAll(cues, cue => new SfxEntry
+            {
+                Cue = cue,
+                AtListener = cue == FeelCue.ComboKey || cue == FeelCue.ComboFail || cue == FeelCue.SwordSwing || cue == FeelCue.PlayerHurt,
+            });
+            EditorUtility.SetDirty(feel);
+            return feel;
         }
 
         static T LoadOrCreate<T>(string path) where T : ScriptableObject => LoadOrCreate<T>(path, out _);
