@@ -15,4 +15,69 @@ MonoBehaviour:
   WindupTime: 0.15
   StrikeTime: 0.15
   RecoveryTime: 0.4
-  GestureTravel: 0.5
+  RestoreAmount: 50
+  DrinkTime: 0.9
+  MinSwipeDistance: 0.35
+  SwipeSampleWindow: 0.08
+  MinSwipeSpeed: 1.5
+  MaxSwipeSpeed: 9
+  MinDamage: 5
+  MaxDamage: 35
+  DamageCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 1
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 1
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  ServerSpeedTolerance: 1.6
+  Reach: 2.2
+  ConeAngle: 35
+  Spells: []
+  BlockAreaScale: 0.9
+  RecoilStrength: 0.9
+  RecoilDirection: {x: 1, y: 0.8}
+  RecoilDuration: 0.2
+  RecoilRecoveryTime: 2
+  MinimumControlMultiplier: 0.35
+  RecoveryCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4

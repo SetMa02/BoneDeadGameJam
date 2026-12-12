@@ -15,6 +15,7 @@ namespace Bonedead
         [SerializeField] NetworkManager networkManager;
         [SerializeField] SharedBody bodyPrefab;
         [SerializeField] Transform spawnPoint;
+        public Transform SpawnPoint => spawnPoint;
 
         public string Address = "127.0.0.1";
         public string Port = "7777";

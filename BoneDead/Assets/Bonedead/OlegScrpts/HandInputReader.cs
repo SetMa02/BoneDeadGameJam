@@ -42,6 +42,21 @@ namespace Bonedead
         public bool Driving { get; private set; }
         public HandControlConfig Config => config;
 
+        float lastSwordHit = -999f;
+
+        void OnEnable() => GameFeel.Played += OnFeel;
+        void OnDisable() => GameFeel.Played -= OnFeel;
+
+        // The server says our own sword hit something: the hand freezes, then stays heavy for a moment.
+        void OnFeel(FeelCue cue, Vector3 at, Side side, float strength)
+        {
+            if (cue != FeelCue.SwordHit || SessionController.Instance == null || side != SessionController.Instance.LocalSide) return;
+            lastSwordHit = Time.unscaledTime;
+            if (logHitstop) Debug.Log($"[Bonedead] Hitstop on {side} hand: frozen {config.HitFreezeTime:0.##} s, heavy {config.HitHeavyTime:0.##} s");
+        }
+
+        static readonly bool logHitstop = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-logFeel") >= 0;
+
         void Awake()
         {
             Local = this;
@@ -238,7 +253,8 @@ namespace Bonedead
             if (demo) return DemoPose();
             if (holdPose.HasValue) return holdPose.Value;
             if (autoSwipe != null) return AutoSwipePose();
-            Vector2 delta = Mouse.current.delta.ReadValue() * config.MouseSensitivity * ControlMultiplier(side);
+            Vector2 delta = Mouse.current.delta.ReadValue() * config.MouseSensitivity * ControlMultiplier(side)
+                            * config.Hitstop(Time.unscaledTime - lastSwordHit);
             if (config.InvertY) delta.y = -delta.y;
             return HandPoseState.Clamp(LocalPose + delta);
         }

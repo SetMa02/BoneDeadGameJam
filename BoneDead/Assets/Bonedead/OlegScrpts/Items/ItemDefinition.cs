@@ -26,7 +26,21 @@ namespace Bonedead
         [Tooltip("Size of the in-hand picture relative to HandsOverlay.ItemHeight (a potion is smaller than a shield).")]
         public float HandScale = 1f;
 
+        [Header("Held hand (optional)")]
+        [Tooltip("Replaces the LEFT hand picture while held there (a hand gripping the item); the item picture is then not drawn.")]
+        public Sprite HeldHandLeft;
+        [Tooltip("Same for the RIGHT hand.")]
+        public Sprite HeldHandRight;
+        [Tooltip("Shield: centre of the blocking circle in the left held-hand picture (0..1 from its bottom-left corner).")]
+        public Vector2 HeldBlockCenterLeft = new Vector2(0.545f, 0.59f);
+        [Tooltip("Same in the right held-hand picture.")]
+        public Vector2 HeldBlockCenterRight = new Vector2(0.44f, 0.515f);
+        [Tooltip("Shield: radius of that circle as a share of the picture's height.")]
+        public float HeldBlockRadius = 0.35f;
+
         public Sprite HandSprite(Side side) => side == Side.Left ? LeftHandSprite : RightHandSprite;
+        public Sprite HeldHand(Side side) => side == Side.Left ? HeldHandLeft : HeldHandRight;
+        public Vector2 HeldBlockCenter(Side side) => side == Side.Left ? HeldBlockCenterLeft : HeldBlockCenterRight;
 
         /// May go into a weapon slot (both hands use the same rule).
         public bool Equippable => Kind == ItemKind.Sword || Kind == ItemKind.Shield || Kind == ItemKind.Spellbook || IsPotion;
