@@ -7,7 +7,7 @@ namespace Bonedead
     /// The chimera's shared inventory and what each hand does with its item. Lives on the shared body.
     /// Only the server changes anything; clients send requests (pick up, move/swap, drop, use) and
     /// the side is always taken from the real RPC sender (P1 = Left hand, P2 = Right hand).
-    /// Slots: [0] P1 weapon, [1] P2 weapon, then P1's pockets, then P2's pockets (see Inventory).
+    /// Slots: [0] P1 weapon, [1] P2 weapon, then the shared grid cells row by row (see Inventory).
     /// Over the network go only instance ids + definition ids; sprites and assets are in every build.
     [RequireComponent(typeof(SharedBody))]
     public partial class InventoryNetwork : NetworkBehaviour
@@ -51,7 +51,7 @@ namespace Bonedead
         {
             Instance = this;
             if (!IsServer) return;
-            inventory = new Inventory(config.PocketsPerPlayer);
+            inventory = new Inventory(config.GridColumns * config.GridRows);
             nextInstanceId = 1;
             leftHand.SetItem(null);
             rightHand.SetItem(null);
@@ -61,7 +61,7 @@ namespace Bonedead
             GiveStartItems();
         }
 
-        // Test aid (host): "-startItems HealthPotion,ManaPotion" puts these straight into the pockets.
+        // Test aid (host): "-startItems HealthPotion,ManaPotion" puts these straight into the inventory.
         void GiveStartItems()
         {
             var args = System.Environment.GetCommandLineArgs();
@@ -70,8 +70,8 @@ namespace Bonedead
             foreach (var name in args[i + 1].Split(','))
             {
                 var def = System.Array.Find(config.Items, d => d != null && d.name == name);
-                string error = def == null ? "unknown item" : inventory.TryAdd(NewInstance(def), Side.Left);
-                Debug.Log($"[Bonedead] Start item {name}: {error ?? "in a pocket"}");
+                string error = def == null ? "unknown item" : inventory.TryAdd(NewInstance(def));
+                Debug.Log($"[Bonedead] Start item {name}: {error ?? "in the inventory"}");
             }
             Publish();
         }
@@ -86,8 +86,8 @@ namespace Bonedead
 
         // ---- Read side (every instance) ----
 
-        public int PocketsPerPlayer => Mathf.Max(0, (Slots.Count - Inventory.FirstPocket) / 2);
-        public int Pocket(Side owner, int n) => Inventory.FirstPocket + (owner == Side.Right ? PocketsPerPlayer : 0) + n;
+        public int CellCount => Mathf.Max(0, Slots.Count - Inventory.FirstPocket);
+        public int GridColumns => Mathf.Max(1, config.GridColumns);
         public ItemInstance SlotItem(int slot) => slot >= 0 && slot < Slots.Count ? Slots[slot] : ItemInstance.None;
         public ItemInstance HandItem(Side side) => side == Side.None ? ItemInstance.None : SlotItem(Inventory.WeaponSlot(side));
         public bool CanEquip(ItemInstance item) => Def(item) is ItemDefinition d && d.Equippable;
@@ -172,7 +172,7 @@ namespace Bonedead
                 error = "Item is gone";
             if (error == null)
                 error = WorldItemRules.CheckPickup(body.Head.position, item.AimPoint, config.PickupDistance + config.PickupLagTolerance, bodyCollider, config.ObstacleLayers)
-                        ?? inventory.TryAdd(item.Item.Value, Sender(p));
+                        ?? inventory.TryAdd(item.Item.Value);
             var picked = item != null ? item.Item.Value : default;
             if (error == null)
             {
@@ -380,8 +380,8 @@ namespace Bonedead
             if (slot == Inventory.LeftWeapon) return "P1 weapon";
             if (slot == Inventory.RightWeapon) return "P2 weapon";
             int n = slot - Inventory.FirstPocket;
-            if (n < 0 || n >= 2 * PocketsPerPlayer) return "?";
-            return $"{(n < PocketsPerPlayer ? "P1" : "P2")} pocket {n % PocketsPerPlayer + 1}";
+            if (n < 0 || n >= CellCount) return "?";
+            return $"cell {n / GridColumns + 1}-{n % GridColumns + 1}";
         }
 
         void Set(int index, ItemInstance item)

@@ -35,7 +35,10 @@ namespace Bonedead
                     rig?.AddTrauma(c.ShieldBlockTrauma);
                     hands?.Sparks(side, false, c.ShieldSparkCount, c.ShieldSparkColor);
                     break;
-                case FeelCue.PlayerHurt: rig?.AddTrauma(c.PlayerHurtTrauma * Mathf.Clamp(strength / 15f, 0.5f, 1.5f)); break;
+                case FeelCue.PlayerHurt:
+                    rig?.AddTrauma(c.PlayerHurtTrauma * Mathf.Clamp(strength / 15f, 0.5f, 1.5f));
+                    hands?.ClawMarks();
+                    break;
                 case FeelCue.BarrierHit: rig?.AddTrauma(c.BarrierHitTrauma); break;
                 case FeelCue.Footstep: rig?.AddTrauma(c.FootstepTrauma); break;
                 case FeelCue.FireballBurst:
@@ -48,6 +51,10 @@ namespace Bonedead
         }
 
         // Returns the clip played (null: this cue has none).
+        // One voice per cue (CutPrevious): a new sound of the same cue stops the old one instead of piling up.
+        static readonly System.Collections.Generic.Dictionary<FeelCue, AudioSource> voices = new System.Collections.Generic.Dictionary<FeelCue, AudioSource>();
+        static Transform voiceRoot;
+
         static string PlaySound(FeelConfig c, FeelCue cue, Vector3 position)
         {
             foreach (var entry in c.Sounds)
@@ -56,18 +63,43 @@ namespace Bonedead
                 var clip = entry.Clips[Random.Range(0, entry.Clips.Length)];
                 if (clip == null) return null;
                 var listener = Object.FindAnyObjectByType<AudioListener>();
-                var go = new GameObject($"Sfx {cue}");
-                go.transform.position = entry.AtListener && listener != null ? listener.transform.position : position;
-                var source = go.AddComponent<AudioSource>();
+                bool cut = false;
+                AudioSource source;
+                if (entry.CutPrevious)
+                {
+                    source = Voice(cue);
+                    cut = source.isPlaying;
+                    source.Stop();
+                }
+                else
+                {
+                    source = new GameObject($"Sfx {cue}").AddComponent<AudioSource>();
+                    Object.Destroy(source.gameObject, clip.length / Mathf.Max(0.1f, 1f - entry.PitchJitter) + 0.1f);
+                }
+                source.transform.position = entry.AtListener && listener != null ? listener.transform.position : position;
                 source.clip = clip;
                 source.volume = entry.Volume;
                 source.pitch = 1f + Random.Range(-entry.PitchJitter, entry.PitchJitter);
                 source.spatialBlend = entry.AtListener ? 0f : 1f;
                 source.Play();
-                Object.Destroy(go, clip.length / Mathf.Max(0.1f, source.pitch) + 0.1f);
-                return clip.name;
+                return cut ? $"{clip.name} (cut the previous)" : clip.name;
             }
             return null;
+        }
+
+        static AudioSource Voice(FeelCue cue)
+        {
+            if (voices.TryGetValue(cue, out var source) && source != null) return source;
+            if (voiceRoot == null)
+            {
+                voiceRoot = new GameObject("Sfx voices").transform;
+                Object.DontDestroyOnLoad(voiceRoot.gameObject);
+            }
+            source = new GameObject($"Sfx {cue}").AddComponent<AudioSource>();
+            source.transform.SetParent(voiceRoot, false);
+            source.playOnAwake = false;
+            voices[cue] = source;
+            return source;
         }
 
         /// Camera shake for this much trauma at this time: smooth noise, strength = trauma squared.

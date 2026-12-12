@@ -23,6 +23,8 @@ namespace Bonedead
         [Range(0f, 0.5f)] public float PitchJitter = 0.08f;
         [Tooltip("Played at the listener (UI-like) instead of where it happened.")]
         public bool AtListener;
+        [Tooltip("A new sound of this cue cuts the one still playing, so they never pile up.")]
+        public bool CutPrevious = true;
     }
 
     /// Asset: Assets/Bonedead/FeelConfig.asset (referenced by FeelNetwork on the SharedBody prefab).
@@ -80,6 +82,25 @@ namespace Bonedead
         public float SparkLifetime = 0.45f;
         public float SparkSize = 10f;
         public float SparkGravity = 2500f;
+
+        [Header("Claw marks when a zombie hurts the chimera (reference pixels)")]
+        public float ClawLength = 420f;
+        public float ClawWidth = 26f;
+        public float ClawSpacing = 58f;
+        [Tooltip("How much each slash bows sideways.")]
+        public float ClawCurve = 28f;
+        [Tooltip("Random shift from the exact screen centre.")]
+        public float ClawJitter = 60f;
+        public float ClawDrawTime = 0.08f;
+        public float ClawHoldTime = 0.5f;
+        public float ClawFadeTime = 0.8f;
+        public Color ClawColor = new Color(0.35f, 0.01f, 0.03f, 0.85f);
+        public Color ClawWoundColor = new Color(0.85f, 0.08f, 0.06f, 0.9f);
+        [Tooltip("Drops running down from the cuts.")]
+        public int BloodDrops = 9;
+        [Tooltip("Small spray when the cut lands.")]
+        public int BloodSplatter = 10;
+        public Color BloodColor = new Color(0.6f, 0.02f, 0.04f, 0.9f);
 
         [Header("Sounds (empty = silent; hooks for future SFX)")]
         public SfxEntry[] Sounds = new SfxEntry[0];

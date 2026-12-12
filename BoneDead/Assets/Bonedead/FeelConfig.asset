@@ -42,6 +42,19 @@ MonoBehaviour:
   SparkLifetime: 0.45
   SparkSize: 10
   SparkGravity: 2500
+  ClawLength: 420
+  ClawWidth: 26
+  ClawSpacing: 58
+  ClawCurve: 28
+  ClawJitter: 60
+  ClawDrawTime: 0.08
+  ClawHoldTime: 0.5
+  ClawFadeTime: 0.8
+  ClawColor: {r: 0.35, g: 0.01, b: 0.03, a: 0.85}
+  ClawWoundColor: {r: 0.85, g: 0.08, b: 0.06, a: 0.9}
+  BloodDrops: 9
+  BloodSplatter: 10
+  BloodColor: {r: 0.6, g: 0.02, b: 0.04, a: 0.9}
   Sounds:
   - Cue: 0
     Clips:
@@ -51,6 +64,7 @@ MonoBehaviour:
     Volume: 1
     PitchJitter: 0.08
     AtListener: 0
+    CutPrevious: 1
   - Cue: 1
     Clips:
     - {fileID: 8300000, guid: 5abef4d77715a4d49854abd50f14aeea, type: 3}
@@ -58,6 +72,7 @@ MonoBehaviour:
     Volume: 1
     PitchJitter: 0.08
     AtListener: 1
+    CutPrevious: 1
   - Cue: 2
     Clips:
     - {fileID: 8300000, guid: 982a9c48d7e9a7e4fa083259aa029a20, type: 3}
@@ -66,6 +81,7 @@ MonoBehaviour:
     Volume: 1
     PitchJitter: 0.08
     AtListener: 0
+    CutPrevious: 1
   - Cue: 3
     Clips:
     - {fileID: 8300000, guid: d2cda573a03a8ae489236c49706020a7, type: 3}
@@ -74,29 +90,34 @@ MonoBehaviour:
     Volume: 1
     PitchJitter: 0.08
     AtListener: 0
+    CutPrevious: 1
   - Cue: 4
     Clips:
-    - {fileID: 8300000, guid: 982a9c48d7e9a7e4fa083259aa029a20, type: 3}
-    - {fileID: 8300000, guid: fc2594cf1d31ab141b08a68fe6fdc682, type: 3}
-    - {fileID: 8300000, guid: d1bc62b4bd2eccf4291676607cd8af1d, type: 3}
+    - {fileID: 8300000, guid: ec26ff734b0378840aa18fe9094bad1a, type: 3}
+    - {fileID: 8300000, guid: d1477845c979ed74a972bc39d9c9bd7a, type: 3}
     Volume: 1
     PitchJitter: 0.08
     AtListener: 1
+    CutPrevious: 1
   - Cue: 5
     Clips: []
     Volume: 1
     PitchJitter: 0.08
     AtListener: 0
+    CutPrevious: 1
   - Cue: 6
     Clips: []
     Volume: 1
     PitchJitter: 0.08
     AtListener: 0
+    CutPrevious: 1
   - Cue: 7
-    Clips: []
+    Clips:
+    - {fileID: 8300000, guid: 6de33d8013efc6a449bc75f231777443, type: 3}
     Volume: 1
     PitchJitter: 0.08
     AtListener: 0
+    CutPrevious: 1
   - Cue: 8
     Clips:
     - {fileID: 8300000, guid: 5f1ad03dc8e70084a91311517cfbee31, type: 3}
@@ -105,6 +126,7 @@ MonoBehaviour:
     Volume: 1
     PitchJitter: 0.08
     AtListener: 1
+    CutPrevious: 1
   - Cue: 9
     Clips:
     - {fileID: 8300000, guid: abd6c6e86fe77ad4d82fd941ba1f1a78, type: 3}
@@ -113,6 +135,7 @@ MonoBehaviour:
     Volume: 1
     PitchJitter: 0.08
     AtListener: 1
+    CutPrevious: 1
   - Cue: 10
     Clips:
     - {fileID: 8300000, guid: 215341986fd7b6348897705e1dca2d43, type: 3}
@@ -120,11 +143,13 @@ MonoBehaviour:
     Volume: 1
     PitchJitter: 0.08
     AtListener: 0
+    CutPrevious: 1
   - Cue: 11
     Clips: []
     Volume: 1
     PitchJitter: 0.08
     AtListener: 0
+    CutPrevious: 1
   - Cue: 12
     Clips:
     - {fileID: 8300000, guid: 5f1ad03dc8e70084a91311517cfbee31, type: 3}
@@ -133,6 +158,7 @@ MonoBehaviour:
     Volume: 1
     PitchJitter: 0.08
     AtListener: 0
+    CutPrevious: 1
   - Cue: 13
     Clips:
     - {fileID: 8300000, guid: 43c337f32bcbcad419baee10a6a0e2df, type: 3}
@@ -141,6 +167,7 @@ MonoBehaviour:
     Volume: 1
     PitchJitter: 0.08
     AtListener: 0
+    CutPrevious: 1
   - Cue: 14
     Clips:
     - {fileID: 8300000, guid: aa0cf972aa83653479b045052b0c315c, type: 3}
@@ -149,6 +176,7 @@ MonoBehaviour:
     Volume: 1
     PitchJitter: 0.08
     AtListener: 0
+    CutPrevious: 1
   - Cue: 15
     Clips:
     - {fileID: 8300000, guid: 0f80b0cf96f65b047adbc87c866933c1, type: 3}
@@ -157,6 +185,7 @@ MonoBehaviour:
     Volume: 1
     PitchJitter: 0.08
     AtListener: 0
+    CutPrevious: 1
   - Cue: 16
     Clips:
     - {fileID: 8300000, guid: 28273f6c2a5860c4388cf3e8e854cadd, type: 3}
@@ -165,6 +194,7 @@ MonoBehaviour:
     Volume: 1
     PitchJitter: 0.08
     AtListener: 1
+    CutPrevious: 1
   - Cue: 17
     Clips:
     - {fileID: 8300000, guid: 5740df4bac642f042af8a95c292c955d, type: 3}
@@ -173,6 +203,7 @@ MonoBehaviour:
     Volume: 1
     PitchJitter: 0.08
     AtListener: 1
+    CutPrevious: 1
   HealthDamageCurve:
     serializedVersion: 2
     m_Curve:

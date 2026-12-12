@@ -86,6 +86,14 @@ namespace Bonedead
             DrawItem(Side.Right, rightItemImage, ref rightMotion);
         }
 
+        /// Zombie claws across the middle of the screen, slanting either way.
+        public void ClawMarks()
+        {
+            if (fx == null || !handsRoot.activeInHierarchy) return;
+            float angle = Random.Range(35f, 60f);
+            fx.ClawMarks(Random.value < 0.5f ? -angle : angle - 180f);
+        }
+
         /// A burst of sparks at a hand's item: its blade tip (sword hit) or its centre (shield block).
         public void Sparks(Side side, bool atTip, int count, Color color)
         {

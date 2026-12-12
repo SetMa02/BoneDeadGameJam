@@ -13,7 +13,7 @@ namespace Bonedead
         public float Health = 100f;
 
         [Header("Senses and movement")]
-        public float DetectionRadius = 12f;
+        public float DetectionRadius = 5f;
         [Tooltip("Farther than this the zombie gives up and goes Idle.")]
         public float LoseTargetRadius = 18f;
         public float MovementSpeed = 1.5f;
@@ -25,6 +25,12 @@ namespace Bonedead
         public float AvoidanceProbe = 0.9f;
         [Tooltip("Gravity, step height and slope limit come from here (the players' movement config).")]
         public MovementConfig Physics;
+
+        [Header("Silhouette")]
+        [Tooltip("Until it notices the chimera (Idle) the zombie is drawn in this colour: a dark shape in the distance.")]
+        public Color SilhouetteColor = new Color(0.02f, 0.02f, 0.03f, 1f);
+        [Tooltip("Seconds from silhouette to fully visible once it aggroes (and back if it gives up).")]
+        public float RevealTime = 0.6f;
 
         [Header("Attack")]
         public float AttackDamage = 15f;

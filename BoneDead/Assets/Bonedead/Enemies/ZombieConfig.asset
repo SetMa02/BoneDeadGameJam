@@ -13,13 +13,15 @@ MonoBehaviour:
   m_Name: ZombieConfig
   m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.ZombieConfig
   Health: 100
-  DetectionRadius: 12
+  DetectionRadius: 5
   LoseTargetRadius: 18
   MovementSpeed: 1.5
   AttackRange: 1.8
   StoppingDistance: 1.4
   AvoidanceProbe: 0.9
   Physics: {fileID: 11400000, guid: 45089f8e5a629404ca8e5da55e518293, type: 2}
+  SilhouetteColor: {r: 0.02, g: 0.02, b: 0.03, a: 1}
+  RevealTime: 0.6
   AttackDamage: 15
   WindupDuration: 1.2
   AttackDuration: 0.25
