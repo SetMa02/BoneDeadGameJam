@@ -8,6 +8,11 @@ namespace Bonedead
     public static class ZombiePose
     {
         /// Rotation of the picture: faces the viewer, then leans in its own plane by `lean` degrees.
+        /// Hit recoil, `sinceHit` seconds after the blow: squashed at once, stretched back past rest at ~0.2 s,
+        /// settled by ~0.7 s. Positive = wider and shorter. Zero before the hit and once it has settled.
+        public static float Recoil(float sinceHit, float amount) =>
+            sinceHit < 0f || sinceHit > 0.7f ? 0f : amount * Mathf.Cos(sinceHit * 14f) * Mathf.Exp(-5f * sinceHit);
+
         public static Quaternion Billboard(Vector3 feet, Vector3 viewer, float lean)
         {
             Vector3 away = feet - viewer;

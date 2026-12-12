@@ -24,6 +24,8 @@ namespace Bonedead
         float travelled, moving;
         float stepSide = 1f;
         float dropY, dropVelocity, nod, nodVelocity;
+        // Heavy-weapon sway (degrees): yaw, roll, pitch, each a soft spring.
+        Vector3 sway, swayVelocity;
 
         void Awake()
         {
@@ -35,6 +37,13 @@ namespace Bonedead
 
         public void AddTrauma(float amount) => Trauma = Mathf.Clamp01(Trauma + amount);
 
+        /// Drags the view by about these degrees (x pitch, y yaw, z roll); it springs back with a little overshoot.
+        public void Sway(Vector3 degrees)
+        {
+            var c = GameFeel.Config;
+            swayVelocity += degrees * GameFeel.Impulse(1f, c.SwayStiffness);
+        }
+
         void LateUpdate()
         {
             var body = SharedBody.Instance;
@@ -43,6 +52,7 @@ namespace Bonedead
                 transform.SetPositionAndRotation(menuPosition, menuRotation);
                 hasLastHead = false;
                 Trauma = 0f;
+                sway = swayVelocity = Vector3.zero;
                 HandsOffset = Vector2.zero;
                 return;
             }
@@ -57,6 +67,10 @@ namespace Bonedead
             GameFeel.Spring(ref dropY, ref dropVelocity, c.KickStiffness, c.KickDamping, dt);
             GameFeel.Spring(ref nod, ref nodVelocity, c.KickStiffness, c.KickDamping, dt);
             GameFeel.Shake(Trauma, Time.time, c, out Vector3 shakeAngles, out Vector3 shakeOffset);
+            GameFeel.Spring(ref sway.x, ref swayVelocity.x, c.SwayStiffness, c.SwayDamping, dt);
+            GameFeel.Spring(ref sway.y, ref swayVelocity.y, c.SwayStiffness, c.SwayDamping, dt);
+            GameFeel.Spring(ref sway.z, ref swayVelocity.z, c.SwayStiffness, c.SwayDamping, dt);
+            shakeAngles += sway;
 
             float arc = Mathf.Sin(Mathf.PI * stepFraction) * moving;
             float lift = arc * c.StepLift;

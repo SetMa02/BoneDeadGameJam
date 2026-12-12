@@ -6,18 +6,25 @@ namespace Bonedead
 {
     /// Screen-space effects over the hands, drawn as one UI mesh: the sword's swing trail (a ribbon
     /// between the blade's tip and its middle, fading out), sparks (short streaks with gravity) and
-    /// zombie claw marks across the middle of the screen with a little blood running down.
+    /// zombie claw marks across the middle of the screen with a little blood running down, and the round
+    /// blue-fire wound of the witch's bolt.
     /// Created by HandsOverlay at runtime; positions are in this graphic's local (canvas) space.
     public class HandFx : MaskableGraphic
     {
         struct TrailSample { public float Time; public Vector2 Tip, Inner; }
         struct Spark { public Vector2 Position, Velocity; public float Age, Life, Size, Gravity, Stretch, Delay; public Color Color; }
         struct Claw { public float Age; public Vector2 Center, Dir; public float Bend; }
+        struct Wound { public float Age, Seed; public Vector2 Center; }
+        const int WoundSegments = 64;
         const int ClawSegments = 16;
 
         readonly List<TrailSample> leftTrail = new List<TrailSample>(), rightTrail = new List<TrailSample>();
         readonly List<Spark> sparks = new List<Spark>();
         readonly List<Claw> claws = new List<Claw>();
+        readonly List<Wound> wounds = new List<Wound>();
+
+        /// A round wound of blue magic fire at `center`: blocks the view, then fades out (FeelConfig.MagicWoundTime).
+        public void MagicWound(Vector2 center) => wounds.Add(new Wound { Center = center, Seed = Random.Range(0f, 100f) });
 
         public void AddTrail(Side side, Vector2 tip, Vector2 inner) =>
             (side == Side.Left ? leftTrail : rightTrail).Add(new TrailSample { Time = Time.time, Tip = tip, Inner = inner });
@@ -108,6 +115,13 @@ namespace Bonedead
                 if (claw.Age >= c.ClawDrawTime + c.ClawHoldTime + c.ClawFadeTime) claws.RemoveAt(i);
                 else claws[i] = claw;
             }
+            for (int i = wounds.Count - 1; i >= 0; i--)
+            {
+                var w = wounds[i];
+                w.Age += dt;
+                if (w.Age >= c.MagicWoundTime) wounds.RemoveAt(i);
+                else wounds[i] = w;
+            }
             for (int i = sparks.Count - 1; i >= 0; i--)
             {
                 var s = sparks[i];
@@ -132,6 +146,7 @@ namespace Bonedead
         {
             vh.Clear();
             var c = GameFeel.Config;
+            foreach (var wound in wounds) DrawWound(vh, wound, c);
             foreach (var claw in claws) DrawClaw(vh, claw, c);
             DrawTrail(vh, leftTrail, c);
             DrawTrail(vh, rightTrail, c);
@@ -145,6 +160,50 @@ namespace Bonedead
                 Vector2 tail = s.Position - s.Velocity * s.Stretch; // a streak along its flight
                 Quad(vh, s.Position, tail, s.Size * (s.Stretch > 0.1f ? 1f : fade), col, col);
             }
+        }
+
+        // A burnt disc with a flickering rim of blue flame tongues. It flares in fast, holds for half its time, then fades.
+        static void DrawWound(VertexHelper vh, Wound w, FeelConfig c)
+        {
+            float life = Mathf.Max(0.01f, c.MagicWoundTime);
+            float alpha = 1f - Mathf.Clamp01((w.Age - life * 0.5f) / (life * 0.5f));
+            alpha *= alpha * (3f - 2f * alpha); // smooth fade
+            float grow = w.Age < 0.18f ? Mathf.Lerp(0.4f, 1.12f, w.Age / 0.18f) : Mathf.Lerp(1.12f, 1f, Mathf.Clamp01((w.Age - 0.18f) / 0.25f));
+            float radius = c.MagicWoundRadius * grow;
+            float t = Time.time;
+
+            int centre = vh.currentVertCount;
+            vh.AddVert(w.Center, Fade(c.MagicWoundCore, alpha), Vector2.zero);
+            int ring = vh.currentVertCount;
+            for (int i = 0; i < WoundSegments; i++)
+            {
+                float a = i * Mathf.PI * 2f / WoundSegments;
+                var dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                // Ragged burnt edge (slow) and flame tongues (fast, licking outward).
+                float edge = radius * (0.92f + 0.16f * Mathf.PerlinNoise(w.Seed + i * 0.31f, t * 0.6f));
+                float tongue = Mathf.Pow(Mathf.PerlinNoise(w.Seed * 2f + i * 0.55f, t * 3.2f), 2.2f);
+                float tip = edge + radius * c.MagicWoundFlameLength * (0.25f + 1.6f * tongue);
+                float flicker = 0.75f + 0.25f * Mathf.PerlinNoise(w.Seed + i * 0.9f, t * 7f);
+                vh.AddVert(w.Center + dir * edge * 0.72f, Fade(Color.Lerp(c.MagicWoundCore, c.MagicWoundEdge, 0.35f), alpha), Vector2.zero);
+                vh.AddVert(w.Center + dir * edge, Fade(c.MagicWoundEdge, alpha), Vector2.zero);
+                vh.AddVert(w.Center + dir * (edge * 0.97f), Fade(c.MagicWoundFlame, alpha * flicker), Vector2.zero);
+                var outer = c.MagicWoundFlame;
+                outer.a = 0f;
+                vh.AddVert(w.Center + dir * tip, outer, Vector2.zero);
+            }
+            for (int i = 0; i < WoundSegments; i++)
+            {
+                int a = ring + i * 4, b = ring + (i + 1) % WoundSegments * 4;
+                vh.AddTriangle(centre, a, b);                                      // burnt middle
+                vh.AddTriangle(a, a + 1, b + 1); vh.AddTriangle(a, b + 1, b);      // darker -> blue edge
+                vh.AddTriangle(a + 2, a + 3, b + 3); vh.AddTriangle(a + 2, b + 3, b + 2); // flame tongues
+            }
+        }
+
+        static Color Fade(Color color, float alpha)
+        {
+            color.a *= alpha;
+            return color;
         }
 
         static void DrawClaw(VertexHelper vh, Claw claw, FeelConfig c)

@@ -9,7 +9,7 @@ namespace Bonedead
         Footstep, SwordSwing, SwordHit, ShieldBlock, PlayerHurt, BarrierHit,
         SpellCast, FireballBurst, ComboKey, ComboFail, ZombieWindup, ZombieDeath, Pickup,
         // Appended only (the numbers are stored in FeelConfig.asset).
-        FireballCast, BarrierCast, HealCast, PotionDrink, ComboDone, HarpyIdle, HarpyDive,
+        FireballCast, BarrierCast, HealCast, PotionDrink, ComboDone, HarpyIdle, HarpyDive, MagicWound,
     }
 
     [System.Serializable]
@@ -67,6 +67,19 @@ namespace Bonedead
         [Tooltip("Hands dip by this many reference pixels per metre of the camera drop.")]
         public float HandsDropPixelsPerMeter = 500f;
 
+        [Header("Heavy weapon sway (the view is dragged by the swing and springs back)")]
+        [Tooltip("Strike: the view is pulled this far (degrees) toward the swing, at full power.")]
+        public float SwingYaw = 3f;
+        public float SwingRoll = 2.5f;
+        [Tooltip("Windup: a small pull the other way, before the strike.")]
+        public float WindupYaw = 1.2f;
+        [Tooltip("Block: the blow knocks the view up (degrees) and rolls it away from the shield.")]
+        public float BlockPitch = 2.5f;
+        public float BlockRoll = 1.5f;
+        [Tooltip("Soft and under-damped (damping < 2*sqrt(stiffness)): it overshoots a little, like a heavy weight.")]
+        public float SwayStiffness = 45f;
+        public float SwayDamping = 8f;
+
         [Header("Sword trail (only while striking)")]
         public float TrailLifetime = 0.16f;
         public Color TrailColor = new Color(1f, 1f, 1f, 0.75f);
@@ -101,6 +114,17 @@ namespace Bonedead
         [Tooltip("Small spray when the cut lands.")]
         public int BloodSplatter = 10;
         public Color BloodColor = new Color(0.6f, 0.02f, 0.04f, 0.9f);
+
+        [Header("Magic wound: the witch's bolt burns a hole of blue fire where it hit (reference pixels)")]
+        [Tooltip("Seconds until it is gone: full for the first half, then it fades.")]
+        public float MagicWoundTime = 10f;
+        public float MagicWoundRadius = 240f;
+        [Tooltip("The burnt middle that blocks the view.")]
+        public Color MagicWoundCore = new Color(0.02f, 0.03f, 0.12f, 0.93f);
+        public Color MagicWoundEdge = new Color(0.08f, 0.25f, 0.75f, 0.9f);
+        public Color MagicWoundFlame = new Color(0.55f, 0.85f, 1f, 0.95f);
+        [Tooltip("How far the flame tongues reach beyond the edge, as a share of the radius.")]
+        public float MagicWoundFlameLength = 0.35f;
 
         [Header("Sounds (empty = silent; hooks for future SFX)")]
         public SfxEntry[] Sounds = new SfxEntry[0];

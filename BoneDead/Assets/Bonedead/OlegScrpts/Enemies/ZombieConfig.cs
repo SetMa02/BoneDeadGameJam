@@ -65,7 +65,10 @@ namespace Bonedead
         public float WindupLean = 8f;
         public Vector2 WindupShift = new Vector2(0.12f, -0.04f);
         public float StrikeLunge = 0.25f;
-        public Color HurtTint = new Color(1f, 0.55f, 0.55f);
+        [Tooltip("Picture size: 1 = as imported, 1.3 = 30% bigger (the body and hit box stay as they are).")]
+        public float PictureScale = 1.3f;
+        [Tooltip("Recoil when hit: the picture squashes this much (share of its size), springs back and settles. No red flash.")]
+        public float HurtSquash = 0.2f;
 
         [Header("Death")]
         [Tooltip("Seconds from death until the network object is removed (after the fade).")]

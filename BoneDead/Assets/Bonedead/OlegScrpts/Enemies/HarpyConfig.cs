@@ -77,9 +77,10 @@ namespace Bonedead
         public string DeathAnimation = "Death";
         [Tooltip("Source pixels per metre: every frame is drawn at this scale whatever its import settings.")]
         public float PixelsPerMeter = 1400f / 1.7f;
-        public Color HurtTint = new Color(1f, 0.55f, 0.55f);
-        [Tooltip("Red flash while screeching.")]
-        public Color WindupTint = new Color(1f, 0.7f, 0.7f);
+        [Tooltip("Picture size: 1 = as imported, 1.3 = 30% bigger (the body and hit box stay as they are).")]
+        public float PictureScale = 1.3f;
+        [Tooltip("Recoil when hit: the picture squashes this much (share of its size), springs back and settles. No red flash.")]
+        public float HurtSquash = 0.2f;
         [Tooltip("Until it notices the chimera it is drawn in this colour, like the zombies.")]
         public Color SilhouetteColor = new Color(0.02f, 0.02f, 0.03f, 1f);
         public float RevealTime = 0.6f;

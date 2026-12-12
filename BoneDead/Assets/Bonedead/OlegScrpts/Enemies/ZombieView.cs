@@ -5,7 +5,7 @@ namespace Bonedead
 {
     /// Draws a zombie on every instance (host and clients alike) from the server's ZombieNetState:
     /// picture by state, mirror for the swing side, procedural windup/strike motion on the picture only
-    /// (the physical root never moves for it), hurt flash, and death = black silhouette fading out behind
+    /// (the physical root never moves for it), squash-and-stretch recoil when hit (no red flash), and death = black silhouette fading out behind
     /// locally played ash particles. Nothing here decides anything.
     public class ZombieView : MonoBehaviour
     {
@@ -42,7 +42,10 @@ namespace Bonedead
             picture.flipX = state.Flipped && (state.State == ZombieState.Windup || state.State == ZombieState.Attack);
             reveal = Reveal(reveal, state.State, Time.deltaTime, config.RevealTime);
             var shown = Color.Lerp(config.SilhouetteColor, Color.white, reveal);
-            picture.color = state.State == ZombieState.Death ? Fade(age) : hurt ? config.HurtTint * shown : shown;
+            picture.color = state.State == ZombieState.Death ? Fade(age) : shown;
+            // Recoil instead of a red flash: squash at the blow, spring back (feet stay on the floor: pivot at the feet).
+            float recoil = ZombiePose.Recoil((float)(now - (state.HurtUntil - config.HurtDuration)), config.HurtSquash);
+            picture.transform.localScale = config.PictureScale * new Vector3(1f + recoil, 1f - recoil, 1f);
 
             if (state.State == ZombieState.Death && !deathPlayed) PlayDeath(age);
         }

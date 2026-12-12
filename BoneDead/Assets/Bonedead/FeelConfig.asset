@@ -31,6 +31,13 @@ MonoBehaviour:
   KickStiffness: 90
   KickDamping: 13
   HandsDropPixelsPerMeter: 500
+  SwingYaw: 3
+  SwingRoll: 2.5
+  WindupYaw: 1.2
+  BlockPitch: 2.5
+  BlockRoll: 1.5
+  SwayStiffness: 45
+  SwayDamping: 8
   TrailLifetime: 0.16
   TrailColor: {r: 1, g: 1, b: 1, a: 0.75}
   TrailInner: 0.45
@@ -55,6 +62,12 @@ MonoBehaviour:
   BloodDrops: 9
   BloodSplatter: 10
   BloodColor: {r: 0.6, g: 0.02, b: 0.04, a: 0.9}
+  MagicWoundTime: 10
+  MagicWoundRadius: 240
+  MagicWoundCore: {r: 0.02, g: 0.03, b: 0.12, a: 0.93}
+  MagicWoundEdge: {r: 0.08, g: 0.25, b: 0.75, a: 0.9}
+  MagicWoundFlame: {r: 0.55, g: 0.85, b: 1, a: 0.95}
+  MagicWoundFlameLength: 0.35
   Sounds:
   - Cue: 0
     Clips:
@@ -216,6 +229,12 @@ MonoBehaviour:
   - Cue: 19
     Clips:
     - {fileID: 8300000, guid: 786194137cbbe0445a85c947a3740a74, type: 3}
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 0
+    CutPrevious: 1
+  - Cue: 20
+    Clips: []
     Volume: 1
     PitchJitter: 0.08
     AtListener: 0
