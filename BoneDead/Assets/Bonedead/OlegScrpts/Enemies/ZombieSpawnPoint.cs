@@ -4,8 +4,8 @@ using UnityEngine;
 
 namespace Bonedead
 {
-    /// Scene marker: every session the server spawns a fresh enemy here - a zombie, or a harpy (put those only
-    /// in big rooms: it flies and dives from afar) - and removes them all when the session ends.
+    /// Scene marker: every session the server spawns a fresh enemy here - a zombie, a harpy (put those only
+    /// in big rooms: it flies and dives from afar) or a witch (stands and shoots) - and removes them all when the session ends.
     public class ZombieSpawnPoint : MonoBehaviour
     {
         public Enemy Prefab;
@@ -14,16 +14,19 @@ namespace Bonedead
         {
             ZombieAI zombie = null;
             HarpyAI harpy = null;
+            WitchAI witch = null;
             foreach (var point in FindObjectsByType<ZombieSpawnPoint>())
                 if (point.Prefab != null)
                 {
                     if (point.Prefab is ZombieAI z) zombie = z;
                     if (point.Prefab is HarpyAI h) harpy = h;
+                    if (point.Prefab is WitchAI w) witch = w;
                     Instantiate(point.Prefab, point.transform.position, point.transform.rotation).NetworkObject.Spawn(true);
                 }
             // Test aids: "-zombieAt 0,3.5" / "-harpyAt 0,6" add one x m right, z m ahead of the player spawn point.
             SpawnAtArg("-zombieAt", zombie);
             SpawnAtArg("-harpyAt", harpy);
+            SpawnAtArg("-witchAt", witch);
         }
 
         static void SpawnAtArg(string flag, Enemy prefab)

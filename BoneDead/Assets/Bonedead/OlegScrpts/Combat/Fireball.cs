@@ -7,6 +7,8 @@ namespace Bonedead
     /// floor or zombie in the way (or at ProjectileRange) and damages every live zombie in BlastRadius
     /// with a clear line to the blast. Clients follow the NetworkTransform and play the burst locally
     /// when Exploded turns true; the object is removed a moment later, its particles finish on their own.
+    /// A hostile ball (a witch's) homes on the chimera's head and hurts it instead: in BlastRadius of its body.
+    /// The physical shield does not stop it, only the magic shield (Arcane Barrier) soaks it; enemies are not hurt.
     public class Fireball : NetworkBehaviour
     {
         [SerializeField] SpriteRenderer orb;
@@ -26,10 +28,12 @@ namespace Bonedead
         string source;
         Enemy target;
         Vector3 launchDirection;
+        bool hostile;
 
         /// Server, before Spawn.
-        public void Launch(SpellConfig config, Vector3 dir, Collider casterBody, int obstacleMask, string who)
+        public void Launch(SpellConfig config, Vector3 dir, Collider casterBody, int obstacleMask, string who, bool hostile = false)
         {
+            this.hostile = hostile;
             spell = config;
             direction = launchDirection = dir.normalized;
             caster = casterBody;
@@ -81,6 +85,12 @@ namespace Bonedead
             Exploded.Value = true;
             Vector3 center = transform.position;
             int hitCount = 0;
+            if (hostile)
+            {
+                HurtChimera(center);
+                Invoke(nameof(Remove), burstLinger);
+                return;
+            }
             foreach (var enemy in new System.Collections.Generic.List<Enemy>(Enemy.All)) // a kill may despawn one
             {
                 if (!enemy.Alive || (enemy.HitPoint - center).magnitude > spell.BlastRadius) continue;
@@ -91,6 +101,19 @@ namespace Bonedead
             Debug.Log($"[Bonedead] Fireball burst at {center.ToString("F2")} after {travelled:0.0} m (turned {Vector3.Angle(launchDirection, direction):0}°), hit {hitCount} enemy(ies)");
             FeelNetwork.Send(FeelCue.FireballBurst, center, Side.None, hitCount);
             Invoke(nameof(Remove), burstLinger);
+        }
+
+        void HurtChimera(Vector3 center)
+        {
+            var body = SharedBody.Instance;
+            string result = "missed";
+            if (body != null && body.IsSpawned && (body.Collider.ClosestPoint(center) - center).magnitude <= spell.BlastRadius)
+            {
+                ChimeraHealth.Instance.ApplyDamage(spell.BlastDamage, source); // magic shield first, then HP
+                result = "hit the chimera";
+            }
+            Debug.Log($"[Bonedead] {source} fireball burst at {center.ToString("F2")} after {travelled:0.0} m (turned {Vector3.Angle(launchDirection, direction):0}°): {result}");
+            FeelNetwork.Send(FeelCue.FireballBurst, center, Side.None, 0f);
         }
 
         void Remove()
@@ -120,6 +143,12 @@ namespace Bonedead
         {
             if (spell.HomingTurnRate <= 0f) return;
             Vector3 at = transform.position;
+            if (hostile)
+            {
+                var body = SharedBody.Instance;
+                if (body != null && body.IsSpawned) direction = Steer(direction, body.Head.position - at, spell.HomingTurnRate, dt);
+                return;
+            }
             if (target != null && (!target.Alive || !InSight(target, at))) target = null;
             if (target == null)
             {

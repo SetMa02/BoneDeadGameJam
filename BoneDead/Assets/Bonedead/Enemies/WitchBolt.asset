@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dc81e3a5b906fb646b4f5dc5b4593dc1, type: 3}
+  m_Name: WitchBolt
+  m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.SpellConfig
+  Kind: 0
+  DisplayName: Witch Bolt
+  ManaCost: 40
+  CastTime: 0.6
+  Color: {r: 0.7, g: 0.3, b: 1, a: 1}
+  Combo: 
+  ProjectileSpeed: 3.5
+  ProjectileRange: 25
+  ProjectileRadius: 0.18
+  BlastRadius: 0.8
+  BlastDamage: 12
+  HomingTurnRate: 60
+  HomingRange: 14
+  HomingConeAngle: 75
+  BarrierAmount: 60
+  BarrierDuration: 12
+  HealAmount: 40
+  HealDuration: 3
+  HealInterruptedByDamage: 1
