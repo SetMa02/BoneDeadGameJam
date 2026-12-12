@@ -559,6 +559,8 @@ namespace Bonedead.EditorTools
             if (c.Bolt == null) c.Bolt = bolt;
             // Same canvas as the zombie art (1080x1920, feet at the bottom): about 1.9 m tall.
             if (c.Picture == null) c.Picture = ImportSprite($"{WitchArtFolder}/Witch_Idle.png", ZombiePixelsPerUnit, ZombiePivot);
+            // The team's animations (Assets/Animation/Whitch, frames in Assets/Sprites/Witch): used as they are.
+            if (c.Animations == null) c.Animations = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/Animation/Whitch/Wiich.controller");
             EditorUtility.SetDirty(c);
             return c;
         }
@@ -585,9 +587,23 @@ namespace Bonedead.EditorTools
             picture.sharedMaterial = SpriteUnlitMaterial();
             picture.sprite = config.Picture;
 
+            Animator animator = null;
+            if (config.Animations != null)
+            {
+                animator = picture.gameObject.AddComponent<Animator>(); // clips animate the SpriteRenderer next to it
+                animator.runtimeAnimatorController = config.Animations;
+            }
+
+            var ash = new GameObject("DeathAsh").AddComponent<ParticleSystem>();
+            ash.transform.SetParent(go.transform, false); // WitchView places the emitting box over her picture
+            ash.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ash.main;
+            main.playOnAwake = false;
+            ash.GetComponent<ParticleSystemRenderer>().sharedMaterial = AshMaterial();
+
             var ai = go.AddComponent<WitchAI>();
             SetRefs(ai, ("config", config), ("hitPoint", hitPoint), ("boltPrefab", bolt));
-            SetRefs(go.AddComponent<WitchView>(), ("ai", ai), ("picture", picture));
+            SetRefs(go.AddComponent<WitchView>(), ("ai", ai), ("picture", picture), ("animator", animator), ("deathParticles", ash));
             var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{EnemiesFolder}/Witch.prefab");
             Object.DestroyImmediate(go);
             RegisterNetworkPrefab(prefab);

@@ -283,7 +283,9 @@ namespace Bonedead
                 best = distance;
                 target = enemy;
             }
-            if (target != null)
+            if (target != null && target.ParriesSword($"{side} sword"))
+                FeelNetwork.Send(FeelCue.ShieldBlock, target.HitPoint, side); // clang and sparks at the blade, no hitstop
+            else if (target != null)
             {
                 target.TakeDamage(hand.Damage, $"{side} sword (power {hand.Power:0.00})");
                 FeelNetwork.Send(FeelCue.SwordHit, target.HitPoint, side, hand.Power);

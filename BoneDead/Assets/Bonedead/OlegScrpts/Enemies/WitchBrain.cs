@@ -48,6 +48,9 @@ namespace Bonedead
                 case WitchState.Hurt:
                     if (age >= config.HurtDuration) Enter(WitchState.Cooldown, now);
                     break;
+                case WitchState.Shield:
+                    if (age >= config.ShieldDuration) Enter(WitchState.Cooldown, now);
+                    break;
             }
             return false;
         }
@@ -64,12 +67,20 @@ namespace Bonedead
                 Enter(WitchState.Death, now);
                 return true;
             }
-            if (State == WitchState.Aim || State == WitchState.Idle)
+            if (State == WitchState.Aim || State == WitchState.Idle || State == WitchState.Shield)
             {
                 Enter(WitchState.Hurt, now);
                 nextAim = System.Math.Max(nextAim, now + config.HurtDuration + config.ShotCooldown * 0.5f);
             }
             return false;
+        }
+
+        /// A sword blow: no damage, she raises her shield (again) for ShieldDuration. Stops a shot being aimed.
+        public void SwordBlocked(double now)
+        {
+            if (!Alive) return;
+            Enter(WitchState.Shield, now);
+            nextAim = System.Math.Max(nextAim, now + config.ShieldDuration + config.ShotCooldown * 0.5f);
         }
 
         void Enter(WitchState state, double now)

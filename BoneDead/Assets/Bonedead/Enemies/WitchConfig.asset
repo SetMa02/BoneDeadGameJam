@@ -23,9 +23,17 @@ MonoBehaviour:
   AimDuration: 0.9
   ShotCooldown: 2.5
   HurtDuration: 0.35
+  ShieldDuration: 3
   Picture: {fileID: 21300000, guid: 13d046026a8aa1442b205f8afb426d5c, type: 3}
-  HurtTint: {r: 1, g: 0.55, b: 0.55, a: 1}
-  AimTint: {r: 0.85, g: 0.5, b: 1, a: 1}
+  Animations: {fileID: 9100000, guid: 6617372914e3d7d4c8b3ced857a22fdf, type: 2}
+  IdleAnimation: Idle
+  AttackAnimation: Attack
+  HurtAnimation: Damaged
+  ShieldAnimation: Shield
+  DeathAnimation: death
+  PixelsPerMeter: 1000
+  PictureScale: 1.3
+  HurtSquash: 0.2
   SilhouetteColor: {r: 0.02, g: 0.02, b: 0.03, a: 1}
   RevealTime: 0.6
   SwayAngle: 2
@@ -33,3 +41,10 @@ MonoBehaviour:
   DeathDuration: 2
   FadeDelay: 0.25
   FadeDuration: 1.2
+  ParticleColor: {r: 0.05, g: 0.03, b: 0.08, a: 0.85}
+  ParticleGlowColor: {r: 0.45, g: 0.35, b: 1, a: 0.9}
+  ParticleLifetime: {x: 0.8, y: 1.6}
+  ParticleSize: {x: 0.04, y: 0.12}
+  ParticleEmissionRate: 160
+  ParticleVelocity: {x: 0.3, y: 0.9}
+  ParticleSpread: 0.45

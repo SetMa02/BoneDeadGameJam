@@ -59,6 +59,21 @@ namespace Bonedead
             return died;
         }
 
+        public override bool ParriesSword(string source)
+        {
+            if (!IsServer || brain == null || !brain.Alive) return false;
+            brain.SwordBlocked(Now);
+            Debug.Log($"[Bonedead] Witch {NetworkObjectId} shielded from {source}: no damage, HP {brain.Health:0.#}");
+            Publish();
+            return true;
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            base.OnNetworkDespawn();
+            GetComponent<WitchView>().DetachParticles();
+        }
+
         void Update()
         {
             if (!IsServer || !IsSpawned || brain == null || !brain.Alive) return;

@@ -65,5 +65,31 @@ namespace Bonedead.Tests
             Assert.AreEqual(WitchState.Death, brain.State);
             Assert.AreEqual(0, Run(brain, ref now, 10, 8f, true), "dead witches do not shoot");
         }
+
+        [Test]
+        public void SwordRaisesHerShieldAndOnlyFireDamagesHer()
+        {
+            var brain = new WitchBrain(config);
+            double now = 0;
+            Run(brain, ref now, 1.5, 8f, true); // noticed, aiming at 1.0
+            Assert.AreEqual(WitchState.Aim, brain.State);
+            brain.SwordBlocked(now);
+            Assert.AreEqual(WitchState.Shield, brain.State, "a sword blow: shield, the shot is stopped");
+            Assert.AreEqual(config.Health, brain.Health, "swords never hurt her");
+            Assert.AreEqual(0, Run(brain, ref now, now + config.ShieldDuration - 0.1, 8f, true), "no shooting behind the shield");
+            Assert.AreEqual(WitchState.Shield, brain.State);
+            brain.SwordBlocked(now);
+            Run(brain, ref now, now + config.ShieldDuration - 0.1, 8f, true);
+            Assert.AreEqual(WitchState.Shield, brain.State, "each blow restarts the shield");
+            Run(brain, ref now, now + 0.2, 8f, true);
+            Assert.AreEqual(WitchState.Cooldown, brain.State, "then she goes back to shooting");
+
+            brain.SwordBlocked(now);
+            Assert.IsFalse(brain.TakeDamage(config.Health * 0.5f, now), "a fireball goes through the shield");
+            Assert.AreEqual(WitchState.Hurt, brain.State);
+            Assert.IsTrue(brain.TakeDamage(config.Health, now + 0.1));
+            brain.SwordBlocked(now + 0.2);
+            Assert.AreEqual(WitchState.Death, brain.State, "dead stays dead");
+        }
     }
 }

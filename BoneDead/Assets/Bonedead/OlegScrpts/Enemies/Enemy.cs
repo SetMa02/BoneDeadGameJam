@@ -18,6 +18,8 @@ namespace Bonedead
         public abstract Collider Body { get; }
         /// Server: a hit. Returns true if it killed the enemy.
         public abstract bool TakeDamage(float damage, string source);
+        /// Server: a sword is about to land. True if it bounces off (no damage) - the witch shields herself.
+        public virtual bool ParriesSword(string source) => false;
 
         public override void OnNetworkSpawn() => All.Add(this);
         public override void OnNetworkDespawn() => All.Remove(this);
