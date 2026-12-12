@@ -5,15 +5,19 @@ using UnityEngine.UI;
 namespace Bonedead
 {
     /// Screen-space effects over the hands, drawn as one UI mesh: the sword's swing trail (a ribbon
-    /// between the blade's tip and its middle, fading out) and sparks (short streaks with gravity).
+    /// between the blade's tip and its middle, fading out), sparks (short streaks with gravity) and
+    /// zombie claw marks across the middle of the screen with a little blood running down.
     /// Created by HandsOverlay at runtime; positions are in this graphic's local (canvas) space.
     public class HandFx : MaskableGraphic
     {
         struct TrailSample { public float Time; public Vector2 Tip, Inner; }
-        struct Spark { public Vector2 Position, Velocity; public float Age, Life, Size; public Color Color; }
+        struct Spark { public Vector2 Position, Velocity; public float Age, Life, Size, Gravity, Stretch, Delay; public Color Color; }
+        struct Claw { public float Age; public Vector2 Center, Dir; public float Bend; }
+        const int ClawSegments = 16;
 
         readonly List<TrailSample> leftTrail = new List<TrailSample>(), rightTrail = new List<TrailSample>();
         readonly List<Spark> sparks = new List<Spark>();
+        readonly List<Claw> claws = new List<Claw>();
 
         public void AddTrail(Side side, Vector2 tip, Vector2 inner) =>
             (side == Side.Left ? leftTrail : rightTrail).Add(new TrailSample { Time = Time.time, Tip = tip, Inner = inner });
@@ -31,8 +35,64 @@ namespace Bonedead
                     Life = c.SparkLifetime * Random.Range(0.6f, 1.2f),
                     Size = c.SparkSize * Random.Range(0.6f, 1.3f),
                     Color = Color.Lerp(color, Color.white, Random.Range(0f, 0.4f)),
+                    Gravity = c.SparkGravity,
+                    Stretch = 0.025f,
                 });
             }
+        }
+
+        /// Three claw slashes drawn in fast across the screen centre (`angle` in degrees), bleeding a little.
+        public void ClawMarks(float angle)
+        {
+            var c = GameFeel.Config;
+            float r = angle * Mathf.Deg2Rad;
+            var claw = new Claw
+            {
+                Center = rectTransform.rect.center + Random.insideUnitCircle * c.ClawJitter,
+                Dir = new Vector2(Mathf.Cos(r), Mathf.Sin(r)),
+                Bend = Random.value < 0.5f ? -1f : 1f,
+            };
+            claws.Add(claw);
+            for (int i = 0; i < c.BloodDrops; i++)
+            {
+                int k = Random.Range(-1, 2);
+                float t = Random.Range(0.2f, 0.85f);
+                sparks.Add(new Spark
+                {
+                    Position = ClawPoint(claw, k, t, c),
+                    Velocity = new Vector2(Random.Range(-12f, 12f), -Random.Range(15f, 70f)),
+                    Gravity = 110f,
+                    Stretch = 0.35f,  // runs down as a drip
+                    Life = Random.Range(1.2f, 2.4f),
+                    Size = Random.Range(5f, 10f),
+                    Delay = t * c.ClawDrawTime, // only once the slash got there
+                    Color = Color.Lerp(c.BloodColor, Color.black, Random.Range(0f, 0.35f)),
+                });
+            }
+            for (int i = 0; i < c.BloodSplatter; i++)
+            {
+                float a = Random.Range(0f, Mathf.PI * 2f);
+                sparks.Add(new Spark
+                {
+                    Position = ClawPoint(claw, Random.Range(-1, 2), Random.Range(0.3f, 0.7f), c),
+                    Velocity = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Random.Range(250f, 600f),
+                    Gravity = 1600f,
+                    Stretch = 0.03f,
+                    Life = Random.Range(0.25f, 0.5f),
+                    Size = Random.Range(4f, 8f),
+                    Delay = 0.5f * c.ClawDrawTime,
+                    Color = c.BloodColor,
+                });
+            }
+        }
+
+        // Point `t` (0..1) along slash `k` (-1, 0, 1) of a claw set: parallel, staggered, slightly bowed.
+        static Vector2 ClawPoint(Claw claw, int k, float t, FeelConfig c)
+        {
+            Vector2 n = new Vector2(-claw.Dir.y, claw.Dir.x);
+            float length = c.ClawLength * (k == 0 ? 1f : 0.85f);
+            return claw.Center + n * (k * c.ClawSpacing + claw.Bend * c.ClawCurve * Mathf.Sin(Mathf.PI * t))
+                   + claw.Dir * ((t - 0.5f) * length + k * c.ClawLength * 0.06f);
         }
 
         void Update()
@@ -41,12 +101,20 @@ namespace Bonedead
             float dt = Time.deltaTime;
             Prune(leftTrail, c.TrailLifetime);
             Prune(rightTrail, c.TrailLifetime);
+            for (int i = claws.Count - 1; i >= 0; i--)
+            {
+                var claw = claws[i];
+                claw.Age += dt;
+                if (claw.Age >= c.ClawDrawTime + c.ClawHoldTime + c.ClawFadeTime) claws.RemoveAt(i);
+                else claws[i] = claw;
+            }
             for (int i = sparks.Count - 1; i >= 0; i--)
             {
                 var s = sparks[i];
+                if (s.Delay > 0f) { s.Delay -= dt; sparks[i] = s; continue; }
                 s.Age += dt;
                 if (s.Age >= s.Life) { sparks.RemoveAt(i); continue; }
-                s.Velocity += Vector2.down * (c.SparkGravity * dt);
+                s.Velocity += Vector2.down * (s.Gravity * dt);
                 s.Position += s.Velocity * dt;
                 sparks[i] = s;
             }
@@ -64,15 +132,52 @@ namespace Bonedead
         {
             vh.Clear();
             var c = GameFeel.Config;
+            foreach (var claw in claws) DrawClaw(vh, claw, c);
             DrawTrail(vh, leftTrail, c);
             DrawTrail(vh, rightTrail, c);
             foreach (var s in sparks)
             {
-                float fade = 1f - s.Age / s.Life;
+                if (s.Delay > 0f) continue;
+                float age = s.Age / s.Life;
+                float fade = s.Stretch > 0.1f ? 1f - age * age * age : 1f - age; // drips stay, then go
                 var col = s.Color;
                 col.a *= fade;
-                Vector2 tail = s.Position - s.Velocity * 0.025f; // a streak along its flight
-                Quad(vh, s.Position, tail, s.Size * fade, col, col);
+                Vector2 tail = s.Position - s.Velocity * s.Stretch; // a streak along its flight
+                Quad(vh, s.Position, tail, s.Size * (s.Stretch > 0.1f ? 1f : fade), col, col);
+            }
+        }
+
+        static void DrawClaw(VertexHelper vh, Claw claw, FeelConfig c)
+        {
+            float reveal = Mathf.Clamp01(claw.Age / c.ClawDrawTime);
+            float alpha = 1f - Mathf.Clamp01((claw.Age - c.ClawDrawTime - c.ClawHoldTime) / c.ClawFadeTime);
+            for (int k = -1; k <= 1; k++)
+            {
+                float width = c.ClawWidth * (k == 0 ? 1f : 0.8f);
+                Strip(vh, claw, k, reveal, width, c.ClawColor, alpha, c);
+                Strip(vh, claw, k, reveal, width * 0.4f, c.ClawWoundColor, alpha, c); // raw middle of the cut
+            }
+        }
+
+        // A tapered ribbon along one slash, drawn up to `reveal` of its length.
+        static void Strip(VertexHelper vh, Claw claw, int k, float reveal, float width, Color color, float alpha, FeelConfig c)
+        {
+            int count = Mathf.Max(2, Mathf.CeilToInt(ClawSegments * reveal) + 1);
+            color.a *= alpha;
+            int start = vh.currentVertCount;
+            for (int i = 0; i < count; i++)
+            {
+                float t = reveal * i / (count - 1);
+                Vector2 p = ClawPoint(claw, k, t, c);
+                Vector2 tangent = ClawPoint(claw, k, Mathf.Min(1f, t + 0.01f), c) - ClawPoint(claw, k, Mathf.Max(0f, t - 0.01f), c);
+                Vector2 n = new Vector2(-tangent.y, tangent.x).normalized;
+                float w = width * 0.5f * Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Clamp(t, 0.02f, 0.98f)), 0.6f);
+                vh.AddVert(p + n * w, color, Vector2.zero);
+                vh.AddVert(p - n * w, color, Vector2.zero);
+                if (i == 0) continue;
+                int a = start + (i - 1) * 2;
+                vh.AddTriangle(a, a + 1, a + 3);
+                vh.AddTriangle(a, a + 3, a + 2);
             }
         }
 
