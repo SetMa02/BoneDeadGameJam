@@ -120,6 +120,16 @@ namespace Bonedead
         public bool IsIdle => State == HandAction.Idle;
         public bool HitboxActive => State == HandAction.Strike;
         public bool Blocking => State == HandAction.Block;
+        public ItemDefinition Item => item;
+        /// The current/last swing: 0..1 strength and the damage the server worked out when it started.
+        public float Power { get; private set; }
+        public float Damage { get; private set; }
+        /// Counts Strike phases entered; the owner resolves each hit once (a long frame may skip past Strike).
+        public int StrikeCount { get; private set; }
+        /// Spellbook: the spell being cast (its effect fires on entering Strike; Heal channels through Strike).
+        public SpellConfig Spell { get; private set; }
+        public double StrikeStart { get; private set; }
+        float strikeTime;
 
         /// The item in this hand changed (already checked to be Idle): old behaviour is dropped entirely.
         public void SetItem(ItemDefinition def)
@@ -135,12 +145,35 @@ namespace Bonedead
             blockHeld = false;
         }
 
-        public string TryAttack(double now)
+        public string TryAttack(double now, float power = 1f, float damage = 0f)
         {
             if (item == null || item.Kind != ItemKind.Sword) return "No sword in this hand";
             if (!IsIdle) return "Hand is busy";
+            Power = power;
+            Damage = damage;
+            Spell = null;
+            strikeTime = item.Behaviour.StrikeTime;
             Enter(HandAction.Windup, now + item.Behaviour.WindupTime);
             return null;
+        }
+
+        /// Starts casting `spell` from the book in this hand (mana is the caller's business).
+        public string TryCast(double now, SpellConfig spell)
+        {
+            if (item == null || item.Kind != ItemKind.Spellbook) return "No spellbook in this hand";
+            if (spell == null) return "No such spell";
+            if (!IsIdle) return "Hand is busy";
+            Spell = spell;
+            Power = 1f;
+            strikeTime = spell.EffectTime(item.Behaviour.StrikeTime);
+            Enter(HandAction.Windup, now + spell.CastTime);
+            return null;
+        }
+
+        /// Cuts a channel (Heal) short: straight to Recovery.
+        public void Interrupt(double now)
+        {
+            if (State == HandAction.Strike) Enter(HandAction.Recovery, now + item.Behaviour.RecoveryTime);
         }
 
         public void SetBlockHeld(bool held, double now)
@@ -155,7 +188,7 @@ namespace Bonedead
             if (now < Until) return;
             switch (State)
             {
-                case HandAction.Windup: Enter(HandAction.Strike, Until + item.Behaviour.StrikeTime); break;
+                case HandAction.Windup: StrikeStart = Until; Enter(HandAction.Strike, Until + strikeTime); StrikeCount++; break;
                 case HandAction.Strike: Enter(HandAction.Recovery, Until + item.Behaviour.RecoveryTime); break;
                 case HandAction.Recovery:
                     State = HandAction.Idle;
@@ -177,42 +210,44 @@ namespace Bonedead
     {
         static readonly RaycastHit[] hits = new RaycastHit[16];
         static readonly Collider[] overlaps = new Collider[16];
+        const float ContactGap = 0.02f; // stop just short of a surface, so the spot does not touch it
 
         /// Null if the item at `target` can be picked up from `head`, else the reason.
-        public static string CheckPickup(Vector3 head, Vector3 target, float maxDistance, Collider ignore = null)
+        public static string CheckPickup(Vector3 head, Vector3 target, float maxDistance, Collider ignore = null, int mask = Physics.DefaultRaycastLayers)
         {
             if (Vector3.Distance(head, target) > maxDistance) return "Too far away";
-            if (Blocked(head, target, ignore)) return "Something is in the way";
+            if (Blocked(head, target, ignore, mask)) return "Something is in the way";
             return null;
         }
 
-        /// A free spot in front of the body for a dropped item, not inside or behind a wall.
-        public static bool TryFindDropSpot(Vector3 head, Vector3 bodyPos, Vector3 forward, float distance, float height, out Vector3 spot, Collider ignore = null)
+        /// Where an item of `radius` dropped from `origin` along `direction` may appear: `distance` ahead, or just short
+        /// of the first obstacle the item's sphere would touch. False if that leaves less than `minDistance` or the spot
+        /// is not free (walls, floor, the body itself). The sweep skips `body`, since the origin is inside it.
+        public static bool TryFindDropSpot(Vector3 origin, Vector3 direction, float distance, float minDistance, float radius,
+            out Vector3 spot, Collider body = null, int mask = Physics.DefaultRaycastLayers)
         {
-            foreach (float d in new[] { distance, distance * 0.6f })
-                foreach (float angle in new[] { 0f, -45f, 45f, -90f, 90f })
-                {
-                    spot = bodyPos + Quaternion.Euler(0f, angle, 0f) * forward * d;
-                    spot.y = bodyPos.y + height;
-                    if (!Blocked(head, spot, ignore) && !Overlaps(spot, 0.25f, ignore)) return true;
-                }
+            direction.Normalize();
+            float free = distance;
+            // A collider the sphere already overlaps at the origin comes back at distance 0, so a head inside a wall fails too.
+            int n = Physics.SphereCastNonAlloc(origin, radius, direction, hits, distance, mask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+                if (hits[i].collider != body) free = Mathf.Min(free, hits[i].distance - ContactGap);
+
+            spot = origin + direction * free;
+            // The body is checked by its bounds: overlap queries do not report a CharacterController.
+            bool clearOfBody = body == null || !body.bounds.Intersects(new Bounds(spot, Vector3.one * (2f * radius)));
+            if (free >= minDistance && clearOfBody && Physics.OverlapSphereNonAlloc(spot, radius, overlaps, mask, QueryTriggerInteraction.Ignore) == 0)
+                return true;
             spot = default;
             return false;
         }
 
         // Triggers never block; `ignore` is the chimera's own body (rays from the head start inside it).
-        static bool Blocked(Vector3 from, Vector3 to, Collider ignore)
+        static bool Blocked(Vector3 from, Vector3 to, Collider ignore, int mask)
         {
             Vector3 dir = to - from;
-            int n = Physics.RaycastNonAlloc(from, dir.normalized, hits, dir.magnitude, ~0, QueryTriggerInteraction.Ignore);
+            int n = Physics.RaycastNonAlloc(from, dir.normalized, hits, dir.magnitude, mask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++) if (hits[i].collider != ignore) return true;
-            return false;
-        }
-
-        static bool Overlaps(Vector3 at, float radius, Collider ignore)
-        {
-            int n = Physics.OverlapSphereNonAlloc(at, radius, overlaps, ~0, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < n; i++) if (overlaps[i] != ignore) return true;
             return false;
         }
     }

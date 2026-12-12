@@ -15,7 +15,14 @@ MonoBehaviour:
   PocketsPerPlayer: 2
   PickupDistance: 2.5
   AimConeAngle: 30
+  PickupLagTolerance: 0.3
   DropDistance: 1.2
+  DropMinDistance: 0.55
+  DropThrowSpeed: 0
+  ObstacleLayers:
+    serializedVersion: 2
+    m_Bits: 4294967291
   Items:
   - {fileID: 11400000, guid: 3be86b2bc5e83454ba5c98cecd0b16f1, type: 2}
   - {fileID: 11400000, guid: 6dc3662e389377744804b5e749995c88, type: 2}
+  - {fileID: 11400000, guid: ed7c6da11b531aa43ad63cf37e1b31d6, type: 2}

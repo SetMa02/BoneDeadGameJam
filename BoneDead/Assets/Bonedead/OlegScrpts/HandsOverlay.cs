@@ -9,6 +9,8 @@ namespace Bonedead
     /// Lives on HandsCanvas (Screen Space Overlay + Canvas Scaler); tweak the fields in the Inspector.
     public class HandsOverlay : MonoBehaviour
     {
+        public static HandsOverlay Instance { get; private set; }
+        const float ReferenceHeight = 1080f; // Canvas Scaler matches height: the canvas is always 1080 tall
         [SerializeField] GameObject handsRoot;
         [SerializeField] Image leftImage;
         [SerializeField] Image rightImage;
@@ -39,11 +41,15 @@ namespace Bonedead
         [Tooltip("Item position relative to the top-center of the hand image (X toward the screen center; mirrored for the right hand).")]
         public Vector2 ItemOffset = new Vector2(110f, -300f);
 
+        public HandControlConfig Config => input.Config;
+        public float ReferenceAspect => input.Config.ReferenceAspect;
+
         HandsNetwork boundHands;
         PoseInterpolator leftSamples, rightSamples;
 
         void Awake()
         {
+            Instance = this;
             double holdGap = 2.0 / input.Config.SendRate;
             leftSamples = new PoseInterpolator(holdGap);
             rightSamples = new PoseInterpolator(holdGap);
@@ -82,18 +88,72 @@ namespace Bonedead
             }
 
             float mirror = side == Side.Left ? 1f : -1f;
-            float angle = 0f, scale = 1f;
-            switch (inventory.ActionOf(side))
-            {
-                case HandAction.Windup: angle = 25f; break;
-                case HandAction.Strike: angle = -60f; scale = 1.1f; break;
-                case HandAction.Recovery: angle = -20f; break;
-                case HandAction.Block: scale = 1.35f; break;
-            }
+            var action = inventory.ActionOf(side);
+            ItemPose(action, inventory.SwingPowerOf(side), def.Kind, out float angle, out float scale);
+            // A book glows in its spell's colour while casting / channelling.
+            var spell = def.Kind == ItemKind.Spellbook && (action == HandAction.Windup || action == HandAction.Strike) ? inventory.SelectedSpell(side) : null;
+            image.color = spell != null ? Color.Lerp(Color.white, spell.Color, 0.6f + 0.4f * Mathf.Sin(Time.time * 12f)) : Color.white;
             var rect = image.rectTransform;
             rect.anchoredPosition = new Vector2(ItemOffset.x * mirror, ItemOffset.y);
             rect.localEulerAngles = new Vector3(0f, 0f, angle * mirror);
             rect.localScale = Vector3.one * scale;
+        }
+
+        // A harder swing winds up further and strikes through further. A book is raised, not swung.
+        static void ItemPose(HandAction action, float power, ItemKind kind, out float angle, out float scale)
+        {
+            float swing = Mathf.Lerp(0.6f, 1.3f, power);
+            angle = 0f; scale = 1f;
+            if (kind == ItemKind.Spellbook)
+            {
+                if (action == HandAction.Windup) { angle = 8f; scale = 1.15f; }
+                else if (action == HandAction.Strike) { angle = -6f; scale = 1.25f; }
+                return;
+            }
+            switch (action)
+            {
+                case HandAction.Windup: angle = 25f * swing; break;
+                case HandAction.Strike: angle = -60f * swing; scale = 1.1f; break;
+                case HandAction.Recovery: angle = -20f; break;
+                case HandAction.Block: scale = 1.35f; break;
+            }
+        }
+
+        /// Where the item picture of a hand is on a screen of this aspect: centre in viewport units
+        /// (0..1, origin bottom-left) and radius as a share of the screen height. The server turns this
+        /// into the shield's blocking area, so it matches what the players see.
+        public bool ItemOnScreen(Side side, Vector2 pose, HandAction action, float aspect, out Vector2 viewport, out float radius)
+        {
+            viewport = default; radius = 0f;
+            var inventory = InventoryNetwork.Instance;
+            var sprite = inventory != null ? inventory.HandDef(side)?.HandSprite(side) : null;
+            var handSprite = side == Side.Left ? LeftHandSprite : RightHandSprite;
+            if (sprite == null || handSprite == null) return false;
+
+            bool isLeft = side == Side.Left;
+            float mirror = isLeft ? 1f : -1f;
+            float handH = isLeft ? LeftHeight : RightHeight;
+            var hand = new Vector2(handH * handSprite.rect.width / handSprite.rect.height, handH);
+            Vector2 offset = isLeft ? LeftOffset : RightOffset;
+            var canvas = new Vector2(ReferenceHeight * aspect, ReferenceHeight);
+            Vector2 anchored = PoseToScreen(pose, new Vector2(offset.x * mirror, offset.y), hand, isLeft, input.Config.MinVisibleFraction, canvas);
+            Vector2 pivot = (isLeft ? Vector2.zero : new Vector2(canvas.x, 0f)) + anchored;
+            float handAngle = (isLeft ? LeftRotation : RightRotation) - pose.x * input.Config.MaxTilt;
+
+            ItemPose(action, 0f, inventory.HandDef(side).Kind, out float itemAngle, out float scale);
+            float itemH = ItemHeight * scale, itemW = itemH * sprite.rect.width / sprite.rect.height;
+            Vector2 itemPivot = new Vector2(hand.x * 0.5f * mirror, hand.y) + new Vector2(ItemOffset.x * mirror, ItemOffset.y);
+            Vector2 centre = itemPivot + Rotate(new Vector2(0f, itemH * 0.5f), itemAngle * mirror);
+            Vector2 onCanvas = pivot + Rotate(centre, handAngle);
+            viewport = new Vector2(onCanvas.x / canvas.x, onCanvas.y / canvas.y);
+            radius = 0.25f * (itemW + itemH) / canvas.y;
+            return true;
+        }
+
+        static Vector2 Rotate(Vector2 v, float degrees)
+        {
+            float r = degrees * Mathf.Deg2Rad, c = Mathf.Cos(r), s = Mathf.Sin(r);
+            return new Vector2(v.x * c - v.y * s, v.x * s + v.y * c);
         }
 
         void Bind(HandsNetwork hands)
@@ -122,20 +182,20 @@ namespace Bonedead
         {
             bool own = side == SessionController.Instance.LocalSide && input.Driving;
             Vector2 pose = own ? input.LocalPose : samples.Sample(renderTime, Vector2.zero);
+            pose = HandsNetwork.Instance.EffectivePose(side, pose); // a shield knocked away by a blow
 
             var cfg = input.Config;
             bool isLeft = side == Side.Left;
             var rect = image.rectTransform;
             Vector2 rest = new Vector2(isLeft ? restOffset.x : -restOffset.x, restOffset.y);
-            rect.anchoredPosition = PoseToScreen(pose, rest, rect.sizeDelta, isLeft, cfg.MinVisibleFraction);
+            rect.anchoredPosition = PoseToScreen(pose, rest, rect.sizeDelta, isLeft, cfg.MinVisibleFraction, ((RectTransform)handsRoot.transform).rect.size);
             rect.localEulerAngles = new Vector3(0f, 0f, restRotation - pose.x * cfg.MaxTilt);
         }
 
         // Pose 0 = rest; pose ±1 = the screen edge on that side, so the hand can reach the whole screen.
         // Edges are where only `visible` of the image is still inside the canvas.
-        Vector2 PoseToScreen(Vector2 pose, Vector2 rest, Vector2 size, bool isLeft, float visible)
+        static Vector2 PoseToScreen(Vector2 pose, Vector2 rest, Vector2 size, bool isLeft, float visible, Vector2 parent)
         {
-            Vector2 parent = ((RectTransform)handsRoot.transform).rect.size;
             float hidden = 1f - visible;
             Vector2 min = isLeft
                 ? new Vector2(-size.x * hidden, -size.y * hidden)                         // pivot at left edge

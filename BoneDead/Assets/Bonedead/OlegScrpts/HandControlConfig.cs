@@ -12,6 +12,18 @@ namespace Bonedead
         public float MouseSensitivity = 0.004f;
         public bool InvertY;
 
+        [Header("Health")]
+        [Tooltip("Shared HP share (0..1) -> how fast the hands follow the mouse (1 = normal).")]
+        public AnimationCurve HealthSpeedCurve = new AnimationCurve(
+            new Keyframe(0f, 0.45f), new Keyframe(0.1f, 0.45f), new Keyframe(0.25f, 0.6f),
+            new Keyframe(0.5f, 0.8f), new Keyframe(0.75f, 0.95f), new Keyframe(1f, 1f));
+        [Tooltip("Hands never get slower than this while alive (low HP and shield recoil together).")]
+        [Range(0.05f, 1f)] public float MinControlMultiplier = 0.2f;
+
+        [Header("Shield block area (server)")]
+        [Tooltip("Screen aspect the server assumes when it turns the shield picture into a blocking area.")]
+        public float ReferenceAspect = 16f / 9f;
+
         [Header("Network")]
         [Tooltip("Max pose messages per second from one player.")]
         public float SendRate = 20f;

@@ -10,7 +10,7 @@ namespace Bonedead
         [SerializeField] LocalInputReader input;
 
         bool showDebug = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-debugHud") >= 0; // test aid
-        GUIStyle big;
+        GUIStyle big, centered;
 
         void Update()
         {
@@ -20,6 +20,7 @@ namespace Bonedead
         void OnGUI()
         {
             big ??= new GUIStyle(GUI.skin.label) { fontSize = 32, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            centered ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
 
             var body = SharedBody.Instance;
             if (!session.IsRunning) DrawMenu();
@@ -73,11 +74,69 @@ namespace Bonedead
             GUILayout.EndArea();
         }
 
+        // Temporary shared bars bottom-centre: HP (red), mana (blue) under it, magic shield (violet, if any) above.
+        void DrawHealth()
+        {
+            var health = ChimeraHealth.Instance;
+            if (health == null) return;
+            float w = Screen.width * 0.25f, x = (Screen.width - w) / 2f, y = Screen.height - 40f;
+            Bar(new Rect(x, y, w, 14f), health.HealthRatio, new Color(0.75f, 0.1f, 0.1f));
+            Bar(new Rect(x, y + 17f, w, 8f), health.ManaRatio, new Color(0.2f, 0.45f, 1f));
+            GUI.Label(new Rect(x, y - 46f, w, 20f), $"HP {health.Health.Value:0}/{health.MaxHealth:0}   MP {health.Mana.Value:0}/{health.MaxMana:0}" +
+                (health.MagicShield.Value > 0f ? $"   shield {health.MagicShield.Value:0}" : ""));
+            if (health.MagicShield.Value > 0f) Bar(new Rect(x, y - 24f, w, 4f), Mathf.Clamp01(health.MagicShield.Value / health.MaxHealth), new Color(0.65f, 0.35f, 1f));
+            DrawSpells(health, x, y, w);
+        }
+
+        // Temporary: each book hand's selected spell and its cost; screen edge glows while a ward or a heal is on.
+        void DrawSpells(ChimeraHealth health, float x, float y, float w)
+        {
+            var inventory = InventoryNetwork.Instance;
+            if (inventory == null) return;
+            string line = "";
+            bool healing = false;
+            foreach (var side in new[] { Side.Left, Side.Right })
+            {
+                var spell = inventory.SelectedSpell(side);
+                if (spell == null) continue;
+                bool mine = side == session.LocalSide;
+                line += $"{(line.Length > 0 ? "   |   " : "")}{(side == Side.Left ? "L" : "R")} book: {spell.DisplayName} {spell.ManaCost:0} MP" +
+                        (mine ? (health.Mana.Value < spell.ManaCost ? " (no mana)" : "") + "  [LMB cast, RMB next]" : "");
+                healing |= spell.Kind == SpellKind.Heal && inventory.ActionOf(side) == HandAction.Strike;
+            }
+            if (line.Length > 0) GUI.Label(new Rect(x - w * 0.5f, y - 68f, w * 2f, 20f), line, centered);
+            if (health.BarrierActive) Edge(new Color(0.65f, 0.35f, 1f, 0.35f));
+            if (healing) Edge(new Color(0.3f, 1f, 0.4f, 0.3f));
+        }
+
+        static void Edge(Color c)
+        {
+            const float t = 14f;
+            var old = GUI.color;
+            GUI.color = c;
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, t), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(0, Screen.height - t, Screen.width, t), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(0, 0, t, Screen.height), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(Screen.width - t, 0, t, Screen.height), Texture2D.whiteTexture);
+            GUI.color = old;
+        }
+
+        static void Bar(Rect r, float fill, Color c)
+        {
+            var old = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, 0.6f);
+            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            GUI.color = c;
+            GUI.DrawTexture(new Rect(r.x, r.y, r.width * fill, r.height), Texture2D.whiteTexture);
+            GUI.color = old;
+        }
+
         void DrawSession(SharedBody body)
         {
             var hud = body.Hud.Value;
             double now = body.ServerNow;
             bool left = session.LocalSide == Side.Left;
+            DrawHealth();
 
             if (input.InventoryOpen)
             {
@@ -133,7 +192,7 @@ namespace Bonedead
         {
             var p = body.transform.position;
             GUILayout.BeginArea(new Rect(Screen.width - 340, input.InventoryOpen ? Screen.height - 250 : 20, 320, 220), GUI.skin.box);
-            GUILayout.Label($"pos ({p.x:0.00}, {p.z:0.00})  yaw {body.transform.eulerAngles.y:0.0}");
+            GUILayout.Label($"pos ({p.x:0.00}, {p.y:0.00}, {p.z:0.00})  yaw {body.transform.eulerAngles.y:0.0}");
             GUILayout.Label($"expected {hud.Expected}  stepping {hud.Stepping}");
             GUILayout.Label($"accepted {hud.AcceptedCount} (last seq {hud.LastAcceptedSeq})  rejected {hud.RejectCount}");
             GUILayout.Label($"last reject: {hud.LastReject}");

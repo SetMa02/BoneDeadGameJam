@@ -20,6 +20,12 @@ namespace Bonedead.EditorTools
         const string ItemsFolder = "Assets/Bonedead/Items";
         const string ItemArtFolder = "Assets/Bonedead/Art/Items";
         const string InventoryConfigPath = ItemsFolder + "/InventoryConfig.asset";
+        const string UiArtFolder = "Assets/Bonedead/Art/UI";
+        const string ZombieArtFolder = "Assets/Bonedead/Art/Zombie";
+        const string EnemiesFolder = "Assets/Bonedead/Enemies";
+        // Zombie PNGs: 1080x1920 canvases, feet 20 px above the bottom edge. 1000 px = 1 m -> 1.92 m tall canvas.
+        const float ZombiePixelsPerUnit = 1000f;
+        static readonly Vector2 ZombiePivot = new Vector2(0.5f, 20f / 1920f);
 
         [MenuItem("Bonedead/Rebuild Prototype Scene")]
         public static void BuildAll()
@@ -31,8 +37,10 @@ namespace Bonedead.EditorTools
             var mats = new Materials();
             var inventoryConfig = CreateItems();
             var worldItemPrefab = CreateWorldItemPrefab(inventoryConfig);
-            var bodyPrefab = CreateBodyPrefab(config, inventoryConfig, worldItemPrefab);
-            CreateScene(bodyPrefab, mats);
+            var fireballPrefab = CreateFireballPrefab();
+            var bodyPrefab = CreateBodyPrefab(config, inventoryConfig, worldItemPrefab, fireballPrefab);
+            var zombiePrefab = CreateZombiePrefab(CreateZombieConfig(config));
+            CreateScene(bodyPrefab, zombiePrefab, mats);
             ConfigurePlayer();
             AssetDatabase.SaveAssets();
             Debug.Log($"[Bonedead] Prototype rebuilt. Body prefab hash {bodyPrefab.GetComponent<NetworkObject>().PrefabIdHash}");
@@ -63,14 +71,126 @@ namespace Bonedead.EditorTools
             var shieldBehaviour = LoadOrCreate<ItemBehaviourConfig>($"{ItemsFolder}/ShieldBehaviour.asset", out bool newShield);
             if (newShield) { shieldBehaviour.RecoveryTime = 0.25f; EditorUtility.SetDirty(shieldBehaviour); }
             var shield = Definition("Shield", 2, ItemKind.Shield, shieldBehaviour, DrawShield);
+            var book = Definition("Spellbook", 3, ItemKind.Spellbook, CreateSpellbookBehaviour(), DrawBook);
 
             var inventory = LoadOrCreate<InventoryConfig>(InventoryConfigPath);
-            if (inventory.Items == null || inventory.Items.Length == 0)
+            var items = new System.Collections.Generic.List<ItemDefinition>(inventory.Items ?? new ItemDefinition[0]);
+            foreach (var def in new[] { sword, shield, book })
+                if (!items.Contains(def)) items.Add(def); // new kinds join an existing list, edits are kept
+            if (items.Count != (inventory.Items?.Length ?? 0))
             {
-                inventory.Items = new[] { sword, shield };
+                inventory.Items = items.ToArray();
                 EditorUtility.SetDirty(inventory);
             }
             return inventory;
+        }
+
+        /// The book's three spells (GDD: Fireball, Arcane Barrier, Heal). Values only on first creation.
+        static ItemBehaviourConfig CreateSpellbookBehaviour()
+        {
+            Directory.CreateDirectory($"{ItemsFolder}/Spells");
+            SpellConfig Spell(string name, SpellKind kind, float cost, float castTime, Color color)
+            {
+                var spell = LoadOrCreate<SpellConfig>($"{ItemsFolder}/Spells/{name}.asset", out bool created);
+                if (!created) return spell;
+                spell.Kind = kind;
+                spell.DisplayName = ObjectNames.NicifyVariableName(name);
+                spell.ManaCost = cost;
+                spell.CastTime = castTime;
+                spell.Color = color;
+                EditorUtility.SetDirty(spell);
+                return spell;
+            }
+            var behaviour = LoadOrCreate<ItemBehaviourConfig>($"{ItemsFolder}/SpellbookBehaviour.asset", out bool newBook);
+            if (newBook) behaviour.RecoveryTime = 0.5f;
+            if (behaviour.Spells == null || behaviour.Spells.Length == 0)
+                behaviour.Spells = new[]
+                {
+                    Spell("Fireball", SpellKind.Fireball, 40f, 0.6f, new Color(1f, 0.5f, 0.1f)),
+                    Spell("ArcaneBarrier", SpellKind.ArcaneBarrier, 50f, 0.8f, new Color(0.65f, 0.35f, 1f)),
+                    Spell("Heal", SpellKind.Heal, 60f, 0.5f, new Color(0.3f, 1f, 0.4f)),
+                };
+            EditorUtility.SetDirty(behaviour);
+            return behaviour;
+        }
+
+        /// Server-flown fireball: NetworkTransform (position), an orb billboard, a trail and a burst.
+        static Fireball CreateFireballPrefab()
+        {
+            var go = new GameObject("Fireball") { layer = 2 }; // Ignore Raycast: never blocks a sight line
+            go.AddComponent<NetworkObject>();
+            var nt = go.AddComponent<NetworkTransform>();
+            nt.AuthorityMode = NetworkTransform.AuthorityModes.Server;
+            nt.SyncRotAngleX = nt.SyncRotAngleY = nt.SyncRotAngleZ = false;
+            nt.SyncScaleX = nt.SyncScaleY = nt.SyncScaleZ = false;
+            nt.Interpolate = true;
+
+            var orb = new GameObject("Orb") { layer = 2 }.AddComponent<SpriteRenderer>();
+            orb.transform.SetParent(go.transform, false);
+            orb.transform.localScale = Vector3.one * 0.5f;
+            orb.sharedMaterial = SpriteUnlitMaterial();
+            orb.sprite = PlaceholderSprite("Fireball_Orb", 64, 64, (u, v) =>
+            {
+                float d = new Vector2(u - 0.5f, v - 0.5f).magnitude * 2f;
+                return d > 1f ? Color.clear : new Color(1f, Mathf.Lerp(0.95f, 0.35f, d), Mathf.Lerp(0.6f, 0f, d), Mathf.Clamp01(1.4f - d * 1.4f));
+            });
+
+            var trail = Particles(go.transform, "Trail");
+            var main = trail.main;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.25f, 0.5f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.1f, 0.4f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.16f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.8f, 0.3f), new Color(1f, 0.35f, 0.05f));
+            var emission = trail.emission;
+            emission.rateOverTime = 0f;
+            emission.rateOverDistance = 30f;
+
+            var burst = Particles(go.transform, "Burst");
+            main = burst.main;
+            main.loop = false;
+            main.duration = 0.5f;
+            main.playOnAwake = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.8f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1f, 4f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.35f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.9f, 0.4f), new Color(1f, 0.3f, 0.05f));
+            main.gravityModifier = -0.15f; // embers drift up
+            emission = burst.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 70) });
+
+            var ball = go.AddComponent<Fireball>();
+            SetRefs(ball, ("orb", orb), ("trail", trail), ("burst", burst));
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{ItemsFolder}/Fireball.prefab");
+            Object.DestroyImmediate(go);
+            RegisterNetworkPrefab(prefab);
+            return prefab.GetComponent<Fireball>();
+        }
+
+        // Soft glowing dots in world space that shrink and fade.
+        static ParticleSystem Particles(Transform parent, string name)
+        {
+            var ps = new GameObject(name) { layer = 2 }.AddComponent<ParticleSystem>();
+            ps.transform.SetParent(parent, false);
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 150;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 0.12f;
+            var size = ps.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.2f));
+            var color = ps.colorOverLifetime;
+            color.enabled = true;
+            var fade = new Gradient();
+            fade.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(0.5f, 0.2f, 0.1f), 1f) },
+                         new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+            color.color = fade;
+            ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = AshMaterial();
+            return ps;
         }
 
         static ItemDefinition Definition(string name, ushort id, ItemKind kind, ItemBehaviourConfig behaviour, System.Func<float, float, bool, Color> draw)
@@ -83,7 +203,7 @@ namespace Bonedead.EditorTools
                 def.Kind = kind;
                 def.Behaviour = behaviour;
             }
-            int w = kind == ItemKind.Sword ? 128 : 256;
+            int w = kind == ItemKind.Sword ? 128 : 256; // a book is square like the shield
             int h = kind == ItemKind.Sword ? 512 : 256;
             if (def.Icon == null) def.Icon = PlaceholderSprite($"{name}_Icon", w / 2, h / 2, (u, v) => draw(u, v, false));
             if (def.LeftHandSprite == null) def.LeftHandSprite = PlaceholderSprite($"{name}_LeftHand", w, h, (u, v) => draw(u, v, false));
@@ -102,6 +222,17 @@ namespace Bonedead.EditorTools
             if (v > 0.06f && v <= 0.25f && x < 0.06f) return new Color(0.35f, 0.2f, 0.1f);
             if (new Vector2(x, (v - 0.04f) * 4f).magnitude < 0.12f) return new Color(0.75f, 0.6f, 0.2f);
             return Color.clear;
+        }
+
+        static Color DrawBook(float u, float v, bool mirrored)
+        {
+            if (u < 0.12f || u > 0.88f || v < 0.08f || v > 0.92f) return Color.clear;
+            if (u > 0.82f) return new Color(0.92f, 0.88f, 0.75f);                      // page edges
+            if (u < 0.17f || v < 0.13f || v > 0.87f || u > 0.77f) return new Color(0.75f, 0.6f, 0.2f); // gold trim
+            float d = new Vector2(u - 0.47f, v - 0.5f).magnitude;
+            if (d > 0.17f && d < 0.21f) return new Color(0.6f, 0.4f, 1f);              // rune ring
+            if (d < 0.05f) return new Color(0.8f, 0.6f, 1f);
+            return new Color(0.35f, 0.08f, 0.12f);                                       // leather
         }
 
         static Color DrawShield(float u, float v, bool mirrored)
@@ -129,16 +260,30 @@ namespace Bonedead.EditorTools
             return ImportSprite(path);
         }
 
-        /// World pickup: NetworkObject + WorldItem + a billboard sprite of the item's icon.
+        /// World pickup: a server-simulated physics sphere (NetworkTransform + NetworkRigidbody, clients kinematic),
+        /// WorldItem and a billboard sprite of the item's icon. On Ignore Raycast: sight lines and drop checks pass through items.
         static WorldItem CreateWorldItemPrefab(InventoryConfig inventoryConfig)
         {
-            var go = new GameObject("WorldItem");
+            var go = new GameObject("WorldItem") { layer = 2 }; // built-in "Ignore Raycast"
             go.AddComponent<NetworkObject>();
+            var shape = go.AddComponent<SphereCollider>();
+            shape.radius = 0.15f;
+            var rb = go.AddComponent<Rigidbody>();
+            rb.mass = 1f;
+            rb.constraints = RigidbodyConstraints.FreezeRotation; // the billboard faces the camera on its own
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            var nt = go.AddComponent<NetworkTransform>();
+            nt.AuthorityMode = NetworkTransform.AuthorityModes.Server;
+            nt.SyncRotAngleX = nt.SyncRotAngleY = nt.SyncRotAngleZ = false;
+            nt.SyncScaleX = nt.SyncScaleY = nt.SyncScaleZ = false;
+            nt.Interpolate = true;
+            go.AddComponent<NetworkRigidbody>();
             var item = go.AddComponent<WorldItem>();
-            var icon = new GameObject("Icon").AddComponent<SpriteRenderer>();
+            var icon = new GameObject("Icon") { layer = 2 }.AddComponent<SpriteRenderer>();
             icon.transform.SetParent(go.transform, false);
             icon.sharedMaterial = SpriteUnlitMaterial();
-            SetRefs(item, ("config", inventoryConfig), ("icon", icon));
+            SetRefs(item, ("config", inventoryConfig), ("icon", icon), ("shape", shape), ("body", rb));
             var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{ItemsFolder}/WorldItem.prefab");
             Object.DestroyImmediate(go);
             RegisterNetworkPrefab(prefab);
@@ -155,7 +300,7 @@ namespace Bonedead.EditorTools
             return AssetDatabase.LoadAssetAtPath<Material>(path);
         }
 
-        static SharedBody CreateBodyPrefab(MovementConfig config, InventoryConfig inventoryConfig, WorldItem worldItemPrefab)
+        static SharedBody CreateBodyPrefab(MovementConfig config, InventoryConfig inventoryConfig, WorldItem worldItemPrefab, Fireball fireballPrefab)
         {
             var go = new GameObject("SharedBody");
             var cc = go.AddComponent<CharacterController>();
@@ -176,10 +321,16 @@ namespace Bonedead.EditorTools
             var head = new GameObject("Head").transform;
             head.SetParent(go.transform, false);
             head.localPosition = new Vector3(0f, config.CameraHeight, 0f);
+            // Drops come from just below and ahead of the shared view; move it in the prefab to retune.
+            var dropOrigin = new GameObject("DropOrigin").transform;
+            dropOrigin.SetParent(head, false);
+            dropOrigin.localPosition = new Vector3(0f, -0.3f, 0.1f);
 
             var body = go.AddComponent<SharedBody>();
             go.AddComponent<HandsNetwork>();
-            SetRefs(go.AddComponent<InventoryNetwork>(), ("config", inventoryConfig), ("worldItemPrefab", worldItemPrefab));
+            go.AddComponent<ChimeraHealth>();
+            SetRefs(go.AddComponent<InventoryNetwork>(), ("config", inventoryConfig), ("worldItemPrefab", worldItemPrefab), ("dropOrigin", dropOrigin),
+                ("fireballPrefab", fireballPrefab));
             var so = new SerializedObject(body);
             so.FindProperty("config").objectReferenceValue = config;
             so.FindProperty("head").objectReferenceValue = head;
@@ -206,7 +357,128 @@ namespace Bonedead.EditorTools
             EditorUtility.SetDirty(list);
         }
 
-        static void CreateScene(SharedBody bodyPrefab, Materials mats)
+        // ---- Zombie: config (tuning + art), network prefab. Existing config values are kept as edited. ----
+
+        static ZombieConfig CreateZombieConfig(MovementConfig movement)
+        {
+            Directory.CreateDirectory(EnemiesFolder);
+            var c = LoadOrCreate<ZombieConfig>($"{EnemiesFolder}/ZombieConfig.asset");
+            Sprite Art(string name) => ImportSprite($"{ZombieArtFolder}/{name}.png", ZombiePixelsPerUnit, ZombiePivot);
+            if (c.IdleFrames == null || c.IdleFrames.Length == 0) c.IdleFrames = new[] { Art("ENEMY1"), Art("ENEMY2"), Art("ENEMY3") };
+            if (c.AttackUpper == null) c.AttackUpper = Art("ENEMY_ATTACK_UP");
+            if (c.AttackMiddle == null) c.AttackMiddle = Art("ENEMY_ATTACK_Middle");
+            if (c.AttackLower == null) c.AttackLower = Art("ENEMY_ATTACK_DOWN");
+            if (c.Hurt == null) c.Hurt = Art("ENEMY_HURT");
+            if (c.Death == null) c.Death = Art("ENEMY_DEATH");
+            if (c.Physics == null) c.Physics = movement;
+            EditorUtility.SetDirty(c);
+            return c;
+        }
+
+        /// Server-simulated zombie: CharacterController + ZombieAI, NetworkTransform (position only; the picture
+        /// turns to the viewer by itself), a billboard picture and a death ash ParticleSystem.
+        static ZombieAI CreateZombiePrefab(ZombieConfig config)
+        {
+            var go = new GameObject("Zombie");
+            var cc = go.AddComponent<CharacterController>(); // same size every frame, whatever picture is shown
+            cc.height = 1.7f;
+            cc.radius = 0.3f;
+            cc.center = new Vector3(0f, 0.85f, 0f);
+            cc.skinWidth = 0.04f;
+            cc.minMoveDistance = 0f;
+            cc.excludeLayers = 1 << 2; // walks through dropped items (Ignore Raycast) like the chimera does, never stuck behind a sword
+            go.AddComponent<NetworkObject>();
+            var nt = go.AddComponent<NetworkTransform>();
+            nt.AuthorityMode = NetworkTransform.AuthorityModes.Server;
+            nt.SyncRotAngleX = nt.SyncRotAngleY = nt.SyncRotAngleZ = false;
+            nt.SyncScaleX = nt.SyncScaleY = nt.SyncScaleZ = false;
+            nt.Interpolate = true;
+
+            var hitPoint = new GameObject("HitPoint").transform;
+            hitPoint.SetParent(go.transform, false);
+            hitPoint.localPosition = new Vector3(0f, 1.2f, 0f);
+
+            var picture = new GameObject("Picture").AddComponent<SpriteRenderer>();
+            picture.transform.SetParent(go.transform, false);
+            picture.sharedMaterial = SpriteUnlitMaterial();
+            picture.sprite = config.IdleFrames.Length > 0 ? config.IdleFrames[0] : null;
+
+            var ash = new GameObject("DeathAsh").AddComponent<ParticleSystem>();
+            ash.transform.SetParent(go.transform, false);
+            ash.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ash.main;
+            main.playOnAwake = false;
+            ash.GetComponent<ParticleSystemRenderer>().sharedMaterial = AshMaterial();
+
+            var ai = go.AddComponent<ZombieAI>();
+            SetRefs(ai, ("config", config), ("hitPoint", hitPoint));
+            SetRefs(go.AddComponent<ZombieView>(), ("ai", ai), ("picture", picture), ("deathParticles", ash));
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{EnemiesFolder}/Zombie.prefab");
+            Object.DestroyImmediate(go);
+            RegisterNetworkPrefab(prefab);
+            return prefab.GetComponent<ZombieAI>();
+        }
+
+        // Soft round dot for the ash, drawn with the unlit sprite shader (alpha blended, vertex colour).
+        static Material AshMaterial()
+        {
+            string texPath = $"{Root}/Generated/AshDot.png";
+            if (!File.Exists(texPath))
+            {
+                var tex = new Texture2D(32, 32, TextureFormat.RGBA32, false);
+                for (int y = 0; y < 32; y++)
+                    for (int x = 0; x < 32; x++)
+                    {
+                        float d = new Vector2(x - 15.5f, y - 15.5f).magnitude / 16f;
+                        tex.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(1f - d) * Mathf.Clamp01(1f - d)));
+                    }
+                File.WriteAllBytes(texPath, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(texPath);
+                var importer = (TextureImporter)AssetImporter.GetAtPath(texPath);
+                importer.textureType = TextureImporterType.Default;
+                importer.alphaIsTransparency = true;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.SaveAndReimport();
+            }
+            string path = $"{Root}/Generated/DeathAsh.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(SpriteUnlitMaterial().shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        /// Inventory frame PNGs as plain textures for IMGUI: full size (no power-of-two squeeze), mipmapped
+        /// so the 1254 px frames stay smooth when drawn ~100 px wide.
+        static Texture2D UiFrame(string name)
+        {
+            string path = $"{UiArtFolder}/{name}.png";
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer == null)
+            {
+                Debug.LogWarning($"[Bonedead] {path} not found: inventory slots fall back to plain squares.");
+                return null;
+            }
+            if (importer.textureType != TextureImporterType.Default || importer.npotScale != TextureImporterNPOTScale.None ||
+                !importer.alphaIsTransparency || !importer.mipmapEnabled || importer.wrapMode != TextureWrapMode.Clamp)
+            {
+                importer.textureType = TextureImporterType.Default;
+                importer.npotScale = TextureImporterNPOTScale.None;
+                importer.alphaIsTransparency = true;
+                importer.mipmapEnabled = true;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.maxTextureSize = 2048;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        static void CreateScene(SharedBody bodyPrefab, ZombieAI zombiePrefab, Materials mats)
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             // Load after NewScene: it unloads unreferenced assets, which would leave a dead reference.
@@ -214,6 +486,7 @@ namespace Bonedead.EditorTools
 
             BuildLevel(mats);
             PlaceItems();
+            PlaceZombies(zombiePrefab);
             var spawn = new GameObject("SpawnPoint").transform;
             spawn.SetPositionAndRotation(new Vector3(0f, 0.05f, -2f), Quaternion.identity);
 
@@ -239,7 +512,7 @@ namespace Bonedead.EditorTools
             var hud = net.AddComponent<PrototypeHUD>();
             SetRefs(session, ("networkManager", nm), ("bodyPrefab", bodyPrefab), ("spawnPoint", spawn));
             SetRefs(hud, ("session", session), ("input", input));
-            SetRefs(net.AddComponent<InventoryUI>(), ("input", input));
+            SetRefs(net.AddComponent<InventoryUI>(), ("input", input), ("pocketFrame", UiFrame("butt")), ("weaponFrame", UiFrame("butt1")));
 
             // The one camera + audio listener.
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
@@ -255,11 +528,13 @@ namespace Bonedead.EditorTools
             CreateHandsCanvas(handInput);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
-            // Prototype first (it is the startup scene); keep any scenes teammates added.
-            var scenes = new System.Collections.Generic.List<EditorBuildSettingsScene> { new EditorBuildSettingsScene(ScenePath, true) };
-            foreach (var s in EditorBuildSettings.scenes)
-                if (s.path != ScenePath) scenes.Add(s);
-            EditorBuildSettings.scenes = scenes.ToArray();
+            // Teammates own the build scene list (order/enabled); only register Prototype if it is missing.
+            var scenes = new System.Collections.Generic.List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+            if (!scenes.Exists(s => s.path == ScenePath))
+            {
+                scenes.Add(new EditorBuildSettingsScene(ScenePath, scenes.Count == 0));
+                EditorBuildSettings.scenes = scenes.ToArray();
+            }
         }
 
         /// Local Screen Space Overlay canvas with the two hand images (see HandsOverlay).
@@ -342,11 +617,52 @@ namespace Bonedead.EditorTools
             return AssetDatabase.LoadAssetAtPath<Sprite>(path);
         }
 
+        /// World sprite with a fixed scale and pivot, so every frame of a set stands on the same spot.
+        static Sprite ImportSprite(string path, float pixelsPerUnit, Vector2 pivot)
+        {
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            var settings = new TextureImporterSettings();
+            importer.ReadTextureSettings(settings);
+            if (importer.textureType != TextureImporterType.Sprite || importer.spriteImportMode != SpriteImportMode.Single ||
+                !importer.alphaIsTransparency || importer.spritePixelsPerUnit != pixelsPerUnit ||
+                settings.spriteAlignment != (int)SpriteAlignment.Custom || importer.spritePivot != pivot || importer.maxTextureSize != 2048)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.alphaIsTransparency = true;
+                importer.mipmapEnabled = true; // seen from metres away: no shimmering
+                importer.spritePixelsPerUnit = pixelsPerUnit;
+                importer.maxTextureSize = 2048;
+                importer.ReadTextureSettings(settings);
+                settings.spriteAlignment = (int)SpriteAlignment.Custom;
+                settings.spritePivot = pivot;
+                settings.spriteMeshType = SpriteMeshType.FullRect;
+                importer.SetTextureSettings(settings);
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        /// Test zombies: one in the corridor just past detection range from the spawn (walk ~2 m forward and it comes,
+        /// over the stairs), one in the end room.
+        static void PlaceZombies(ZombieAI prefab)
+        {
+            var root = new GameObject("Enemies").transform;
+            foreach (var (name, pos) in new[] { ("ZombieSpawn_Corridor", new Vector3(0f, 0.05f, 11.5f)), ("ZombieSpawn_EndRoom", new Vector3(20f, 0.05f, 24f)) })
+            {
+                var point = new GameObject(name).AddComponent<ZombieSpawnPoint>();
+                point.transform.SetParent(root, false);
+                point.transform.position = pos;
+                point.Prefab = prefab;
+            }
+        }
+
         /// Test items (spawned fresh by the server every session). Two straight ahead of the spawn point.
         static void PlaceItems()
         {
             var sword = AssetDatabase.LoadAssetAtPath<ItemDefinition>($"{ItemsFolder}/Sword.asset");
             var shield = AssetDatabase.LoadAssetAtPath<ItemDefinition>($"{ItemsFolder}/Shield.asset");
+            var book = AssetDatabase.LoadAssetAtPath<ItemDefinition>($"{ItemsFolder}/Spellbook.asset");
             var root = new GameObject("Items").transform;
             void Put(ItemDefinition def, float x, float z)
             {
@@ -356,6 +672,7 @@ namespace Bonedead.EditorTools
                 point.Item = def;
             }
             Put(sword, 0f, -0.7f); Put(shield, 0f, 0f);           // in view at spawn
+            Put(book, 0.5f, -0.4f);                               // in view too, picked up third
             Put(sword, 3f, -3f); Put(shield, -3f, -3f);          // start room corners
             Put(sword, -3f, 3f); Put(shield, 3f, 3f);
             Put(sword, 0f, 10f); Put(shield, 0f, 14f);           // corridor
@@ -364,7 +681,22 @@ namespace Bonedead.EditorTools
         static void BuildLevel(Materials m)
         {
             var level = new GameObject("TestLevel").transform;
-            Box("Floor", level, new Vector3(10f, -0.5f, 10f), new Vector3(60f, 1f, 60f), m.Floor, true);
+            // Floor x[-20,40] z[-20,40] with a pit across the corridor at z[13,15].
+            Slab(level, m.Floor, -20f, 40f, -20f, 13f, 0f);
+            Slab(level, m.Floor, -20f, 40f, 15f, 40f, 0f);
+            Slab(level, m.Floor, -20f, -1.5f, 13f, 15f, 0f);
+            Slab(level, m.Floor, 1.5f, 40f, 13f, 15f, 0f);
+            // Gravity / stairs test along the corridor (x[-1.5,1.5]): 4 steps up of 0.15 m, a platform, 4 steps down,
+            // then a 2 m long, 0.5 m deep pit (wider than the body, so it really falls) with a 0.25 m step at its far side to climb out.
+            for (int i = 0; i < 4; i++)
+            {
+                float top = 0.15f * (i + 1);
+                Slab(level, m.Pillar, -1.5f, 1.5f, 6f + 0.4f * i, 6.4f + 0.4f * i, top);   // up
+                Slab(level, m.Pillar, -1.5f, 1.5f, 10.2f - 0.4f * i, 10.6f - 0.4f * i, top); // down
+            }
+            Slab(level, m.Pillar, -1.5f, 1.5f, 7.6f, 9f, 0.6f);
+            Slab(level, m.Floor, -1.5f, 1.5f, 13f, 14.6f, -0.5f);
+            Slab(level, m.Floor, -1.5f, 1.5f, 14.6f, 15f, -0.25f);
 
             // Start room x[-4,4] z[-4,4] with an exit north
             WallX(level, m, -4f, 4f, -4f); WallZ(level, m, -4f, 4f, -4f); WallZ(level, m, -4f, 4f, 4f);
@@ -381,7 +713,7 @@ namespace Bonedead.EditorTools
                 Box("Pillar", level, new Vector3(p.x, 1.5f, p.y), new Vector3(0.6f, 3f, 0.6f), m.Pillar, true);
 
             // Orientation marks (no colliders)
-            for (float z = 8f; z <= 16f; z += 4f)
+            for (float z = 12f; z <= 16f; z += 4f)
                 Box("Mark", level, new Vector3(0f, 0.01f, z), new Vector3(2.4f, 0.02f, 0.15f), m.Mark, false);
             Box("TurnMark", level, new Vector3(4f, 0.01f, 21.5f), new Vector3(4f, 0.02f, 0.3f), m.Turn, false);
             Box("Goal", level, new Vector3(21f, 0.01f, 21.5f), new Vector3(1.5f, 0.02f, 1.5f), m.Goal, false);
@@ -392,6 +724,10 @@ namespace Bonedead.EditorTools
 
         static void WallZ(Transform parent, Materials m, float z1, float z2, float x) =>
             Box("Wall", parent, new Vector3(x, 1.5f, (z1 + z2) / 2f), new Vector3(0.3f, 3f, z2 - z1 + 0.3f), m.Wall, true);
+
+        /// A 1 m thick floor piece covering x[x1,x2] z[z1,z2] whose top is at `top`.
+        static void Slab(Transform parent, Material mat, float x1, float x2, float z1, float z2, float top) =>
+            Box("Floor", parent, new Vector3((x1 + x2) / 2f, top - 0.5f, (z1 + z2) / 2f), new Vector3(x2 - x1, 1f, z2 - z1), mat, true);
 
         static void Box(string name, Transform parent, Vector3 pos, Vector3 size, Material mat, bool collider)
         {

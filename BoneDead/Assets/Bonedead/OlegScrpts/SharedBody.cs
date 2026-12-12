@@ -57,10 +57,16 @@ namespace Bonedead
         public readonly NetworkVariable<BodyHudState> Hud = new NetworkVariable<BodyHudState>();
 
         CharacterController controller;
+        BodyMotor motor;
         StepResolver resolver;
+        float fallStartY;
+        // Test aid: "-logPos" logs the body (and world items) on server and client, to compare what each one shows.
+        static readonly bool logPositions = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-logPos") >= 0;
+        float nextPositionLog, nextItemLog;
         float yaw;
 
         public Transform Head => head;
+        public Collider Collider => controller;
         public MovementConfig Config => config;
         public double ServerNow => NetworkManager.ServerTime.Time;
 
@@ -85,12 +91,16 @@ namespace Bonedead
             if (IsServer)
             {
                 resolver = new StepResolver(config);
+                motor = new BodyMotor(controller, config);
+                fallStartY = transform.position.y;
                 yaw = transform.eulerAngles.y;
+                ZombieSpawnPoint.SpawnAll(); // enemies live as long as the session's body
             }
         }
 
         public override void OnNetworkDespawn()
         {
+            if (IsServer) ZombieSpawnPoint.DespawnAll();
             if (Instance == this) Instance = null;
         }
 
@@ -135,6 +145,7 @@ namespace Bonedead
 
         void Update()
         {
+            if (logPositions && IsSpawned) LogPositions();
             if (!IsServer || !IsSpawned) return;
 
             double now = ServerNow;
@@ -143,28 +154,43 @@ namespace Bonedead
 
             yaw += resolver.AngularVelocity * dt;
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
-            MoveCurrentStep(dt);
+            MoveBody(dt);
             PublishHud();
         }
 
-        void MoveCurrentStep(float dt)
+        // Gravity runs every frame (between steps, during a stall, with the inventory open); a step only adds the horizontal part.
+        void MoveBody(float dt)
         {
             var step = resolver.Current;
-            if (step == null) return;
+            float distance = 0f;
+            Vector3 horizontal = Vector3.zero;
+            if (step != null)
+            {
+                distance = Mathf.Min(step.Speed * dt, step.Remaining);
+                float sign = step.Direction == StepDirection.Forward ? 1f : -1f;
+                // Direction follows the body's current forward, so turning mid-step bends the path.
+                horizontal = transform.forward * (sign * distance);
+            }
 
-            float distance = Mathf.Min(step.Speed * dt, step.Remaining);
-            float sign = step.Direction == StepDirection.Forward ? 1f : -1f;
-            // Direction follows the body's current forward, so turning mid-step bends the path.
-            Vector3 requested = transform.forward * (sign * distance);
+            bool wasGrounded = motor.Grounded;
+            float moved = motor.Move(horizontal, dt);
+            resolver.SetGrounded(motor.Grounded); // footing lost: the rest of this step is cancelled
+            LogFooting(wasGrounded);
 
-            Vector3 before = transform.position;
-            // shortcut: no gravity, the test map is a flat floor; add it when levels get slopes or drops.
-            controller.Move(requested);
-            Vector3 moved = transform.position - before;
-            moved.y = 0f;
+            if (step != null && resolver.Current == step)
+                resolver.ConsumeStep(distance, distance > 0f && moved < distance * config.BlockedFraction);
+        }
 
-            bool blocked = distance > 0f && moved.magnitude < distance * config.BlockedFraction;
-            resolver.ConsumeStep(distance, blocked);
+        void LogFooting(bool wasGrounded)
+        {
+            if (wasGrounded == motor.Grounded) return;
+            float y = transform.position.y;
+            if (motor.Grounded) Debug.Log($"[Bonedead] Landed at y={y:0.00} after a {fallStartY - y:0.00} m fall");
+            else
+            {
+                fallStartY = y;
+                Debug.Log($"[Bonedead] Lost footing at y={y:0.00}");
+            }
         }
 
         void PublishHud()
@@ -191,6 +217,25 @@ namespace Bonedead
                 Debug.Log($"[Bonedead] Step #{hud.AcceptedCount} accepted (seq {hud.LastAcceptedSeq}), next {hud.Expected}, x{hud.Multiplier:0.00}");
             if (hud.RejectCount != old.RejectCount)
                 Debug.Log($"[Bonedead] Rejected: {hud.LastReject}");
+        }
+
+        void LogPositions()
+        {
+            string who = IsServer ? "server" : "client";
+            if (Time.time >= nextPositionLog)
+            {
+                nextPositionLog = Time.time + 0.5f;
+                var p = transform.position;
+                Debug.Log($"[Bonedead] Pos {who} {p.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)} yaw {transform.eulerAngles.y:0.0}");
+                foreach (var zombie in ZombieAI.All)
+                    Debug.Log($"[Bonedead] Zombie {who} {zombie.NetworkObjectId} {zombie.Net.Value.State} at {zombie.transform.position.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)}");
+            }
+            if (Time.time >= nextItemLog)
+            {
+                nextItemLog = Time.time + 2f;
+                foreach (var item in WorldItem.All)
+                    Debug.Log($"[Bonedead] Item {who} #{item.Item.Value.Id} at {item.transform.position.ToString("F2")}");
+            }
         }
 
         static string Truncate(string s, int max) => s.Length <= max ? s : s.Substring(0, max);

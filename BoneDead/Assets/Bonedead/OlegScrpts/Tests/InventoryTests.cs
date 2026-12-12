@@ -334,30 +334,73 @@ namespace Bonedead.Tests
             Assert.AreEqual("Something is in the way", WorldItemRules.CheckPickup(head, new Vector3(0f, 1.1f, 2f), 2.5f));
         }
 
-        [Test]
-        public void DropSpotIgnoresTheBodyItself()
+        static CharacterController Body(Vector3 feet)
         {
             var body = new GameObject("Body").AddComponent<CharacterController>();
-            body.transform.position = new Vector3(0f, 0.05f, -2f);
+            body.transform.position = feet;
             body.height = 1.8f; body.radius = 0.35f; body.center = new Vector3(0f, 0.9f, 0f);
             Physics.SyncTransforms();
+            return body;
+        }
+
+        [Test]
+        public void DropGoesAlongTheViewFromInsideTheBody()
+        {
+            var body = Body(new Vector3(0f, 0.05f, -2f));
             try
             {
-                var head = new Vector3(0f, 1.7f, -2f);
-                Assert.IsTrue(WorldItemRules.TryFindDropSpot(head, body.transform.position, Vector3.forward, 1.2f, 1f, out var spot, body));
-                Assert.AreEqual(-0.8f, spot.z, 0.01f, "straight ahead when nothing is in the way");
-                Assert.IsNull(WorldItemRules.CheckPickup(head, new Vector3(0f, 1.1f, -0.7f), 2.5f, body));
+                var origin = new Vector3(0f, 1.4f, -1.9f); // DropOrigin is inside the capsule
+                Assert.IsTrue(WorldItemRules.TryFindDropSpot(origin, Vector3.forward, 1f, 0.55f, 0.15f, out var spot, body));
+                Assert.AreEqual(-0.9f, spot.z, 0.01f, "full distance when nothing is in the way");
+                Assert.AreEqual(1.4f, spot.y, 0.01f, "from the view height, not a fixed drop height");
+                Assert.IsTrue(WorldItemRules.TryFindDropSpot(origin, Vector3.right, 1f, 0.55f, 0.15f, out spot, body));
+                Assert.AreEqual(1f, spot.x, 0.01f, "follows the view direction");
+                Assert.IsNull(WorldItemRules.CheckPickup(new Vector3(0f, 1.7f, -2f), new Vector3(0f, 1.1f, -0.7f), 2.5f, body));
             }
             finally { Object.DestroyImmediate(body.gameObject); }
         }
 
         [Test]
-        public void DropSpotAvoidsWalls()
+        public void DropStopsShortOfAWall()
         {
-            var head = new Vector3(0f, 1.7f, 0f);
-            Assert.IsTrue(WorldItemRules.TryFindDropSpot(head, Vector3.zero, Vector3.forward, 1.2f, 1f, out var spot));
-            Assert.IsFalse(WorldItemRules.CheckPickup(head, spot, 5f) != null, "spot is reachable, not behind the wall");
-            Assert.Less(spot.z, 0.85f);
+            // Wall front face at z = 0.85; the item sphere (r 0.15) must stay in front of it.
+            Assert.IsTrue(WorldItemRules.TryFindDropSpot(new Vector3(0f, 1.4f, 0f), Vector3.forward, 1f, 0.55f, 0.15f, out var spot));
+            Assert.LessOrEqual(spot.z, 0.85f - 0.15f);
+            Assert.GreaterOrEqual(spot.z, 0.55f);
+            Assert.IsNull(WorldItemRules.CheckPickup(new Vector3(0f, 1.7f, 0f), spot, 5f), "spot is in front of the wall, not behind it");
+        }
+
+        [Test]
+        public void DropRefusedWhenTheWallIsTooClose()
+        {
+            Assert.IsFalse(WorldItemRules.TryFindDropSpot(new Vector3(0f, 1.4f, 0.5f), Vector3.forward, 1f, 0.55f, 0.15f, out _), "less free room than the minimum");
+            Assert.IsFalse(WorldItemRules.TryFindDropSpot(new Vector3(0f, 1.4f, 1f), Vector3.forward, 1f, 0.55f, 0.15f, out _), "origin inside the wall");
+        }
+
+        [Test]
+        public void DropSpotMayNotOverlapTheBody()
+        {
+            var body = Body(new Vector3(0f, 0.05f, -2f));
+            try
+            {
+                Assert.IsFalse(WorldItemRules.TryFindDropSpot(new Vector3(0f, 1.4f, -2f), Vector3.forward, 0.3f, 0.1f, 0.15f, out _, body));
+            }
+            finally { Object.DestroyImmediate(body.gameObject); }
+        }
+
+        [Test]
+        public void ItemsOnIgnoreRaycastDoNotBlock()
+        {
+            var item = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            item.layer = 2;
+            item.transform.position = new Vector3(0f, 1.4f, -1f);
+            Physics.SyncTransforms();
+            try
+            {
+                Assert.IsTrue(WorldItemRules.TryFindDropSpot(new Vector3(0f, 1.4f, -2f), Vector3.forward, 1f, 0.55f, 0.15f, out var spot));
+                Assert.AreEqual(-1f, spot.z, 0.01f);
+            }
+            finally { Object.DestroyImmediate(item); }
         }
     }
 }
