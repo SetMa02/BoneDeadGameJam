@@ -13,6 +13,7 @@ namespace Bonedead
         [SerializeField] HarpyConfig harpy;
         [SerializeField] ItemBehaviourConfig sword;
         [SerializeField] SpellConfig fireball;
+        [SerializeField] WitchConfig witch;
 
         [Header("Zombie")]
         [Tooltip("Damage of one zombie blow.")]
@@ -24,6 +25,12 @@ namespace Bonedead
         [Range(0f, 60f)] public float HarpyDamage = 12f;
         [Tooltip("Metres: the harpy notices you this close if she can see you.")]
         [Range(1f, 30f)] public float HarpyDetection = 12f;
+
+        [Header("Witch")]
+        [Tooltip("Damage of one purple fireball (the shield does not stop it; Arcane Barrier soaks it).")]
+        [Range(0f, 60f)] public float WitchDamage = 12f;
+        [Tooltip("Metres: she starts shooting this close if she can see you.")]
+        [Range(1f, 30f)] public float WitchDetection = 14f;
 
         [Header("Players")]
         [Tooltip("Damage of a full-power sword swing (weak swings do less).")]
@@ -54,10 +61,16 @@ namespace Bonedead
                 harpy.DetectionRadius = HarpyDetection;
                 harpy.LoseTargetRadius = Mathf.Max(harpy.LoseTargetRadius, HarpyDetection + 1f);
             }
+            if (witch != null)
+            {
+                witch.DetectionRadius = WitchDetection;
+                witch.LoseTargetRadius = Mathf.Max(witch.LoseTargetRadius, WitchDetection + 1f);
+                if (witch.Bolt != null) witch.Bolt.BlastDamage = WitchDamage;
+            }
             if (sword != null) sword.MaxDamage = Mathf.Max(SwordDamage, sword.MinDamage);
             if (fireball != null) fireball.BlastDamage = FireballDamage;
 #if UNITY_EDITOR
-            foreach (var asset in new Object[] { zombie, harpy, sword, fireball })
+            foreach (var asset in new Object[] { zombie, harpy, sword, fireball, witch, witch != null ? witch.Bolt : null })
                 if (asset != null) UnityEditor.EditorUtility.SetDirty(asset);
 #endif
         }
@@ -73,7 +86,7 @@ namespace Bonedead
             if (!panel) return;
             var nm = NetworkManager.Singleton;
             bool canEdit = nm == null || !nm.IsListening || nm.IsServer;
-            GUILayout.BeginArea(new Rect(Screen.width - 330, 170, 320, 285), GUI.skin.box); // under the P2 weapon slot
+            GUILayout.BeginArea(new Rect(Screen.width - 330, 170, 320, 370), GUI.skin.box); // under the P2 weapon slot
             GUILayout.Label(canEdit ? "Tuning (F5 close, Esc frees the mouse)" : "Tuning: only the host can change these");
             GUI.enabled = canEdit;
             GUI.changed = false;
@@ -81,6 +94,8 @@ namespace Bonedead
             ZombieDetection = Slider("Zombie detection, m", ZombieDetection, 1f, 30f);
             HarpyDamage = Slider("Harpy damage", HarpyDamage, 0f, 60f);
             HarpyDetection = Slider("Harpy detection, m", HarpyDetection, 1f, 30f);
+            WitchDamage = Slider("Witch fireball damage", WitchDamage, 0f, 60f);
+            WitchDetection = Slider("Witch detection, m", WitchDetection, 1f, 30f);
             SwordDamage = Slider("Sword damage (full swing)", SwordDamage, 1f, 100f);
             FireballDamage = Slider("Fireball damage", FireballDamage, 1f, 200f);
             GUI.enabled = true;

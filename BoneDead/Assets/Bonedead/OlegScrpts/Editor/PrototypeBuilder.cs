@@ -44,8 +44,9 @@ namespace Bonedead.EditorTools
             var bodyPrefab = CreateBodyPrefab(config, inventoryConfig, worldItemPrefab, fireballPrefab);
             var zombiePrefab = CreateZombiePrefab(CreateZombieConfig(config));
             var harpyPrefab = CreateHarpyPrefab(CreateHarpyConfig());
-            CreateScene(bodyPrefab, zombiePrefab, harpyPrefab, mats);
-            InstallIntoMainScene(bodyPrefab);
+            var witchPrefab = CreateWitchPrefab(CreateWitchConfig());
+            CreateScene(bodyPrefab, zombiePrefab, harpyPrefab, witchPrefab, mats);
+            InstallIntoMainScene(bodyPrefab, witchPrefab);
             ConfigurePlayer();
             AssetDatabase.SaveAssets();
             Debug.Log($"[Bonedead] Prototype rebuilt. Body prefab hash {bodyPrefab.GetComponent<NetworkObject>().PrefabIdHash}");
@@ -152,9 +153,13 @@ namespace Bonedead.EditorTools
         }
 
         /// Server-flown fireball: NetworkTransform (position), an orb billboard, a trail and a burst.
-        static Fireball CreateFireballPrefab()
+        /// Colours: hot core / edge of the orb, then the two ends of the trail and burst colour ranges.
+        static Fireball CreateFireballPrefab() => CreateFireballPrefab("Fireball", $"{ItemsFolder}/Fireball.prefab",
+            new Color(1f, 0.95f, 0.6f), new Color(1f, 0.35f, 0f), new Color(1f, 0.8f, 0.3f), new Color(1f, 0.35f, 0.05f));
+
+        static Fireball CreateFireballPrefab(string name, string path, Color hot, Color edge, Color light, Color dark)
         {
-            var go = new GameObject("Fireball") { layer = 2 }; // Ignore Raycast: never blocks a sight line
+            var go = new GameObject(name) { layer = 2 }; // Ignore Raycast: never blocks a sight line
             go.AddComponent<NetworkObject>();
             var nt = go.AddComponent<NetworkTransform>();
             nt.AuthorityMode = NetworkTransform.AuthorityModes.Server;
@@ -166,10 +171,12 @@ namespace Bonedead.EditorTools
             orb.transform.SetParent(go.transform, false);
             orb.transform.localScale = Vector3.one * 0.5f;
             orb.sharedMaterial = SpriteUnlitMaterial();
-            orb.sprite = PlaceholderSprite("Fireball_Orb", 64, 64, (u, v) =>
+            orb.sprite = PlaceholderSprite($"{name}_Orb", 64, 64, (u, v) =>
             {
                 float d = new Vector2(u - 0.5f, v - 0.5f).magnitude * 2f;
-                return d > 1f ? Color.clear : new Color(1f, Mathf.Lerp(0.95f, 0.35f, d), Mathf.Lerp(0.6f, 0f, d), Mathf.Clamp01(1.4f - d * 1.4f));
+                var c = Color.Lerp(hot, edge, d);
+                c.a = Mathf.Clamp01(1.4f - d * 1.4f);
+                return d > 1f ? Color.clear : c;
             });
 
             var trail = Particles(go.transform, "Trail");
@@ -178,7 +185,7 @@ namespace Bonedead.EditorTools
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.25f, 0.5f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.1f, 0.4f);
             main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.16f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.8f, 0.3f), new Color(1f, 0.35f, 0.05f));
+            main.startColor = new ParticleSystem.MinMaxGradient(light, dark);
             var emission = trail.emission;
             emission.rateOverTime = 0f;
             emission.rateOverDistance = 30f;
@@ -191,7 +198,7 @@ namespace Bonedead.EditorTools
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.8f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(1f, 4f);
             main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.35f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.9f, 0.4f), new Color(1f, 0.3f, 0.05f));
+            main.startColor = new ParticleSystem.MinMaxGradient(Color.Lerp(light, Color.white, 0.4f), dark);
             main.gravityModifier = -0.15f; // embers drift up
             emission = burst.emission;
             emission.rateOverTime = 0f;
@@ -199,7 +206,7 @@ namespace Bonedead.EditorTools
 
             var ball = go.AddComponent<Fireball>();
             SetRefs(ball, ("orb", orb), ("trail", trail), ("burst", burst));
-            var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{ItemsFolder}/Fireball.prefab");
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, path);
             Object.DestroyImmediate(go);
             RegisterNetworkPrefab(prefab);
             return prefab.GetComponent<Fireball>();
@@ -513,6 +520,64 @@ namespace Bonedead.EditorTools
             return prefab.GetComponent<HarpyAI>();
         }
 
+        const string WitchArtFolder = "Assets/Bonedead/Art/Witch";
+
+        /// Witch values on first creation; her purple fireball is a Spell asset (only its Fireball part is used).
+        static WitchConfig CreateWitchConfig()
+        {
+            Directory.CreateDirectory(EnemiesFolder);
+            var c = LoadOrCreate<WitchConfig>($"{EnemiesFolder}/WitchConfig.asset");
+            var bolt = LoadOrCreate<SpellConfig>($"{EnemiesFolder}/WitchBolt.asset", out bool newBolt);
+            if (newBolt)
+            {
+                bolt.DisplayName = "Witch Bolt";
+                bolt.Color = new Color(0.7f, 0.3f, 1f);
+                bolt.ProjectileSpeed = 3.5f; // slow: time to cast Arcane Barrier, the only thing that stops it
+                bolt.ProjectileRange = 25f;
+                bolt.ProjectileRadius = 0.18f;
+                bolt.BlastRadius = 0.8f;
+                bolt.BlastDamage = 12f;
+                bolt.HomingTurnRate = 60f;   // follows the head (deg/s)
+                EditorUtility.SetDirty(bolt);
+            }
+            if (c.Bolt == null) c.Bolt = bolt;
+            // Same canvas as the zombie art (1080x1920, feet at the bottom): about 1.9 m tall.
+            if (c.Picture == null) c.Picture = ImportSprite($"{WitchArtFolder}/Witch_Idle.png", ZombiePixelsPerUnit, ZombiePivot);
+            EditorUtility.SetDirty(c);
+            return c;
+        }
+
+        /// Server-run witch that never moves: a capsule collider (hit by swords and fireballs, blocks sight),
+        /// WitchAI, a billboard picture. No NetworkTransform: she stays where she was spawned.
+        static WitchAI CreateWitchPrefab(WitchConfig config)
+        {
+            var bolt = CreateFireballPrefab("WitchBolt", $"{EnemiesFolder}/WitchBolt.prefab",
+                new Color(1f, 0.85f, 1f), new Color(0.55f, 0.1f, 0.95f), new Color(0.85f, 0.5f, 1f), new Color(0.45f, 0.1f, 0.85f));
+            var go = new GameObject("Witch");
+            var capsule = go.AddComponent<CapsuleCollider>();
+            capsule.height = 1.8f;
+            capsule.radius = 0.35f;
+            capsule.center = new Vector3(0f, 0.9f, 0f);
+            go.AddComponent<NetworkObject>();
+
+            var hitPoint = new GameObject("HitPoint").transform; // chest / hands: where she is hit and shoots from
+            hitPoint.SetParent(go.transform, false);
+            hitPoint.localPosition = new Vector3(0f, 1.25f, 0f);
+
+            var picture = new GameObject("Picture").AddComponent<SpriteRenderer>();
+            picture.transform.SetParent(go.transform, false);
+            picture.sharedMaterial = SpriteUnlitMaterial();
+            picture.sprite = config.Picture;
+
+            var ai = go.AddComponent<WitchAI>();
+            SetRefs(ai, ("config", config), ("hitPoint", hitPoint), ("boltPrefab", bolt));
+            SetRefs(go.AddComponent<WitchView>(), ("ai", ai), ("picture", picture));
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{EnemiesFolder}/Witch.prefab");
+            Object.DestroyImmediate(go);
+            RegisterNetworkPrefab(prefab);
+            return prefab.GetComponent<WitchAI>();
+        }
+
         // Soft round dot for the ash, drawn with the unlit sprite shader (alpha blended, vertex colour).
         static Material AshMaterial()
         {
@@ -572,7 +637,7 @@ namespace Bonedead.EditorTools
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
-        static void CreateScene(SharedBody bodyPrefab, ZombieAI zombiePrefab, HarpyAI harpyPrefab, Materials mats)
+        static void CreateScene(SharedBody bodyPrefab, ZombieAI zombiePrefab, HarpyAI harpyPrefab, WitchAI witchPrefab, Materials mats)
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             // Load after NewScene: it unloads unreferenced assets, which would leave a dead reference.
@@ -580,7 +645,7 @@ namespace Bonedead.EditorTools
 
             BuildLevel(mats);
             PlaceItems();
-            PlaceZombies(zombiePrefab, harpyPrefab);
+            PlaceZombies(zombiePrefab, harpyPrefab, witchPrefab);
             var spawn = new GameObject("SpawnPoint").transform;
             spawn.SetPositionAndRotation(new Vector3(0f, 0.05f, -2f), Quaternion.identity);
             CreateRuntime(bodyPrefab, spawn, handConfig, null);
@@ -599,7 +664,7 @@ namespace Bonedead.EditorTools
         /// Main map: replaces our runtime objects (Network, HandsCanvas) with fresh ones and keeps everything
         /// else as the team placed it - the map, lights, minimap, SpawnPoint, item and enemy spawn points, the
         /// camera (its URP settings) and GameTuning (its slider values).
-        static void InstallIntoMainScene(SharedBody bodyPrefab)
+        static void InstallIntoMainScene(SharedBody bodyPrefab, WitchAI witchPrefab)
         {
             if (!File.Exists(MainScenePath)) { Debug.LogWarning($"[Bonedead] {MainScenePath} not found: runtime not installed."); return; }
             var scene = EditorSceneManager.OpenScene(MainScenePath, OpenSceneMode.Single);
@@ -614,7 +679,10 @@ namespace Bonedead.EditorTools
             }
             if (spawn == null) spawn = new GameObject("SpawnPoint").transform;
             CreateRuntime(bodyPrefab, spawn, handConfig, camera);
-            if (Object.FindAnyObjectByType<GameTuning>() == null) CreateTuning();
+            var tuning = Object.FindAnyObjectByType<GameTuning>();
+            if (tuning == null) CreateTuning();
+            else ConnectTuning(tuning, fresh: false);
+            PlaceWitchOnce(witchPrefab);
             EditorSceneManager.SaveScene(scene);
 
             // The main map is the game: first and enabled in the build list.
@@ -625,22 +693,63 @@ namespace Bonedead.EditorTools
             Debug.Log($"[Bonedead] Runtime installed into {MainScenePath}");
         }
 
+        /// One witch spawn point in the main map, only if it has none yet (after that it is the team's to move):
+        /// beside the first enemy spawn point there, on a spot where her body fits.
+        static void PlaceWitchOnce(WitchAI witch)
+        {
+            var points = Object.FindObjectsByType<ZombieSpawnPoint>();
+            foreach (var p in points) if (p.Prefab is WitchAI) return;
+            var root = GameObject.Find("Enemies") ?? new GameObject("Enemies");
+            Vector3 near = points.Length > 0 ? points[0].transform.position : GameObject.Find("SpawnPoint").transform.position + Vector3.forward * 6f;
+            Physics.SyncTransforms();
+            Vector3 at = near;
+            foreach (var offset in new[] { new Vector3(2f, 0f, 2f), new Vector3(-2f, 0f, 2f), new Vector3(2f, 0f, -2f), new Vector3(-2f, 0f, -2f), new Vector3(0f, 0f, 3f), Vector3.zero })
+            {
+                Vector3 feet = near + offset;
+                if (Physics.CheckCapsule(feet + Vector3.up * 0.45f, feet + Vector3.up * 1.45f, 0.35f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                at = feet;
+                break;
+            }
+            var point = new GameObject("WitchSpawn").AddComponent<ZombieSpawnPoint>();
+            point.transform.SetParent(root.transform, true);
+            point.transform.position = at;
+            point.Prefab = witch;
+            Debug.Log($"[Bonedead] Witch spawn point placed at {at} in the main map (move it where she should stand)");
+        }
+
         /// The "GameTuning" scene object: sliders for enemy damage / detection and sword / fireball damage,
         /// starting from the current config values.
         static void CreateTuning()
         {
+            ConnectTuning(new GameObject("GameTuning").AddComponent<GameTuning>(), fresh: true);
+        }
+
+        /// Links the tuning object to the config assets (also an existing one, for sliders added later);
+        /// a fresh one starts from the current config values, an existing one keeps its slider values.
+        static void ConnectTuning(GameTuning tuning, bool fresh)
+        {
             var zombie = AssetDatabase.LoadAssetAtPath<ZombieConfig>($"{EnemiesFolder}/ZombieConfig.asset");
             var harpy = AssetDatabase.LoadAssetAtPath<HarpyConfig>($"{EnemiesFolder}/HarpyConfig.asset");
+            var witch = AssetDatabase.LoadAssetAtPath<WitchConfig>($"{EnemiesFolder}/WitchConfig.asset");
             var sword = AssetDatabase.LoadAssetAtPath<ItemBehaviourConfig>($"{ItemsFolder}/SwordBehaviour.asset");
             var fireball = AssetDatabase.LoadAssetAtPath<SpellConfig>($"{ItemsFolder}/Spells/Fireball.asset");
-            var tuning = new GameObject("GameTuning").AddComponent<GameTuning>();
-            tuning.ZombieDamage = zombie.AttackDamage;
-            tuning.ZombieDetection = zombie.DetectionRadius;
-            tuning.HarpyDamage = harpy.AttackDamage;
-            tuning.HarpyDetection = harpy.DetectionRadius;
-            tuning.SwordDamage = sword.MaxDamage;
-            tuning.FireballDamage = fireball.BlastDamage;
-            SetRefs(tuning, ("zombie", zombie), ("harpy", harpy), ("sword", sword), ("fireball", fireball));
+            if (fresh)
+            {
+                tuning.ZombieDamage = zombie.AttackDamage;
+                tuning.ZombieDetection = zombie.DetectionRadius;
+                tuning.HarpyDamage = harpy.AttackDamage;
+                tuning.HarpyDetection = harpy.DetectionRadius;
+                tuning.SwordDamage = sword.MaxDamage;
+                tuning.FireballDamage = fireball.BlastDamage;
+            }
+            var so = new SerializedObject(tuning);
+            if (so.FindProperty("witch").objectReferenceValue == null) // the witch sliders are new: start from her config
+            {
+                tuning.WitchDamage = witch.Bolt.BlastDamage;
+                tuning.WitchDetection = witch.DetectionRadius;
+            }
+            SetRefs(tuning, ("zombie", zombie), ("harpy", harpy), ("sword", sword), ("fireball", fireball), ("witch", witch));
+            EditorUtility.SetDirty(tuning);
         }
 
         /// Network + session + input + HUD + hands canvas; the camera is created unless one is given.
@@ -813,13 +922,14 @@ namespace Bonedead.EditorTools
 
         /// Test enemies: a zombie in the corridor (walk forward and it comes, over the stairs), one in the end room,
         /// and a harpy in the end room - harpies only go in big rooms, where they have room to circle and dive.
-        static void PlaceZombies(ZombieAI prefab, HarpyAI harpy)
+        static void PlaceZombies(ZombieAI prefab, HarpyAI harpy, WitchAI witch)
         {
             var root = new GameObject("Enemies").transform;
             foreach (var (name, pos, enemy) in new (string, Vector3, Enemy)[] {
                          ("ZombieSpawn_Corridor", new Vector3(0f, 0.05f, 11.5f), prefab),
                          ("ZombieSpawn_EndRoom", new Vector3(20f, 0.05f, 24f), prefab),
-                         ("HarpySpawn_EndRoom", new Vector3(18f, 0.05f, 25f), harpy) })
+                         ("HarpySpawn_EndRoom", new Vector3(18f, 0.05f, 25f), harpy),
+                         ("WitchSpawn_EndRoom", new Vector3(23f, 0.05f, 25f), witch) })
             {
                 var point = new GameObject(name).AddComponent<ZombieSpawnPoint>();
                 point.transform.SetParent(root, false);

@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9540295da5e230e4b8199f202273396c, type: 3}
+  m_Name: WitchConfig
+  m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.WitchConfig
+  Health: 70
+  DetectionRadius: 14
+  LoseTargetRadius: 20
+  ObstacleLayers:
+    serializedVersion: 2
+    m_Bits: 4294967291
+  Bolt: {fileID: 11400000, guid: fc627d7f83bb18f4cadce55190df6523, type: 2}
+  FirstShotDelay: 1
+  AimDuration: 0.9
+  ShotCooldown: 2.5
+  HurtDuration: 0.35
+  Picture: {fileID: 21300000, guid: 13d046026a8aa1442b205f8afb426d5c, type: 3}
+  HurtTint: {r: 1, g: 0.55, b: 0.55, a: 1}
+  AimTint: {r: 0.85, g: 0.5, b: 1, a: 1}
+  SilhouetteColor: {r: 0.02, g: 0.02, b: 0.03, a: 1}
+  RevealTime: 0.6
+  SwayAngle: 2
+  SwayRate: 0.5
+  DeathDuration: 2
+  FadeDelay: 0.25
+  FadeDuration: 1.2
