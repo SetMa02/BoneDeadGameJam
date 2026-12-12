@@ -7,7 +7,7 @@ namespace Bonedead
     /// The chimera's shared inventory and what each hand does with its item. Lives on the shared body.
     /// Only the server changes anything; clients send requests (pick up, move/swap, drop, use) and
     /// the side is always taken from the real RPC sender (P1 = Left hand, P2 = Right hand).
-    /// Slots: [0] P1 weapon, [1] P2 weapon, then the shared grid cells row by row (see Inventory).
+    /// Slots: [0] P1 weapon, [1] P2 weapon, [2..5] P1 and P2 pockets, then the shared grid cells row by row (see Inventory).
     /// Over the network go only instance ids + definition ids; sprites and assets are in every build.
     [RequireComponent(typeof(SharedBody))]
     public partial class InventoryNetwork : NetworkBehaviour
@@ -86,7 +86,7 @@ namespace Bonedead
 
         // ---- Read side (every instance) ----
 
-        public int CellCount => Mathf.Max(0, Slots.Count - Inventory.FirstPocket);
+        public int CellCount => Mathf.Max(0, Slots.Count - Inventory.FirstCell);
         public int GridColumns => Mathf.Max(1, config.GridColumns);
         public ItemInstance SlotItem(int slot) => slot >= 0 && slot < Slots.Count ? Slots[slot] : ItemInstance.None;
         public ItemInstance HandItem(Side side) => side == Side.None ? ItemInstance.None : SlotItem(Inventory.WeaponSlot(side));
@@ -120,6 +120,14 @@ namespace Bonedead
         /// Move the item in `from` to `to` (swap if `to` is occupied), naming what the player saw in both.
         public void RequestMove(int from, int to, uint expectedFrom, uint expectedTo) => MoveRpc(from, to, expectedFrom, expectedTo);
         public void RequestDrop(int slot, uint expectedId) => DropRpc(slot, expectedId);
+
+        /// Key 1/2: swap pocket `n` with the local player's hand (a potion moved in is drunk as usual).
+        public void RequestQuickSwap(Side side, int n)
+        {
+            int pocket = Inventory.Pocket(side, n), hand = Inventory.WeaponSlot(side);
+            if (Inventory.QuickSwap(side, n, SlotItem(pocket), SlotItem(hand), out int from, out int to))
+                RequestMove(from, to, SlotItem(from).Id, SlotItem(to).Id);
+        }
         public void RequestPickup(WorldItem item)
         {
             if (item != null && item.IsSpawned) PickupRpc(item.NetworkObject); // on the host it may already be gone
@@ -379,7 +387,9 @@ namespace Bonedead
         {
             if (slot == Inventory.LeftWeapon) return "P1 weapon";
             if (slot == Inventory.RightWeapon) return "P2 weapon";
-            int n = slot - Inventory.FirstPocket;
+            if (Inventory.IsPocket(slot))
+                return $"{(Inventory.PocketOwner(slot) == Side.Left ? "P1" : "P2")} pocket {(slot - Inventory.FirstPocket) % Inventory.PocketsPerPlayer + 1}";
+            int n = slot - Inventory.FirstCell;
             if (n < 0 || n >= CellCount) return "?";
             return $"cell {n / GridColumns + 1}-{n % GridColumns + 1}";
         }

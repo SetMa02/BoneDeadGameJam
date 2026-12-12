@@ -17,6 +17,8 @@ namespace Bonedead
         bool autoPickup, autoInventoryOpen, autoTurn, autoInventoryToggle;
         long lastPickupSecond;
         float nextToggleTime;
+        string autoQuick = ""; // test aid: pocket keys to press, one per 1.5 s
+        float nextQuickTime;
         bool waitForRelease;     // after Esc / focus loss: movement keys must be pressed again
         bool waitForMouseRelease; // after the inventory closes: the click used in the UI never attacks
 
@@ -47,6 +49,9 @@ namespace Bonedead
             // "-autoTurn" keeps this player's turn key held; "-invToggle" opens/closes the window every 1.5 s.
             autoTurn = System.Array.IndexOf(args, "-autoTurn") >= 0;
             autoInventoryToggle = System.Array.IndexOf(args, "-invToggle") >= 0;
+            // "-autoQuick 121" presses pocket keys 1, 2, 1: the first 8 s into the session, then 1.5 s apart.
+            i = System.Array.IndexOf(args, "-autoQuick");
+            if (i >= 0 && i + 1 < args.Length) autoQuick = args[i + 1];
         }
 
         public void SetInventoryOpen(bool open)
@@ -104,6 +109,21 @@ namespace Bonedead
                 }
             }
 
+            // Keys 1-2: own pocket <-> own hand (quick weapon change, drink a potion).
+            var side = SessionController.Instance != null ? SessionController.Instance.LocalSide : Side.None;
+            if (inSession && inventory != null && side != Side.None)
+            {
+                bool keys = keyboard != null && Application.isFocused && !CursorReleased;
+                int pocket = !keys ? -1 : keyboard.digit1Key.wasPressedThisFrame || keyboard.numpad1Key.wasPressedThisFrame ? 0
+                           : keyboard.digit2Key.wasPressedThisFrame || keyboard.numpad2Key.wasPressedThisFrame ? 1 : -1;
+                if (autoQuick.Length > 0 && Time.realtimeSinceStartup >= nextQuickTime)
+                {
+                    if (nextQuickTime > 0f) { pocket = autoQuick[0] - '1'; autoQuick = autoQuick.Substring(1); }
+                    nextQuickTime = Time.realtimeSinceStartup + (nextQuickTime > 0f ? 1.5f : 8f); // first press after 8 s
+                }
+                if (pocket >= 0 && pocket < Inventory.PocketsPerPlayer) inventory.RequestQuickSwap(side, pocket);
+            }
+
             // Movement: the inventory window does not matter here (it only takes the mouse).
             // Test aids (-autoHold/-autoStep) skip only the focus check, so they go through this same gate.
             bool testKeys = autoHold != StepDirection.None || autoStep.HasValue || autoTurn;
@@ -150,6 +170,7 @@ namespace Bonedead
 
             if (!InventoryOpen && keyboard.eKey.wasPressedThisFrame && inventory != null && inventory.FindAimTarget() is WorldItem aimed)
                 inventory.RequestPickup(aimed);
+
 
             ReadSteps(keyboard, body);
             // Simple walk uses the held key (W or S alone; both or none = nothing held).

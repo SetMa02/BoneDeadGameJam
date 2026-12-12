@@ -32,10 +32,12 @@ namespace Bonedead.Tests
         public void LayoutIsTwoWeaponsAndTheGrid()
         {
             var grid = new Inventory(4 * 4);
-            Assert.AreEqual(18, grid.Slots.Length);
+            Assert.AreEqual(22, grid.Slots.Length, "2 weapons + 2x2 pockets + 16 cells");
             Assert.AreEqual(16, grid.Cells);
-            Assert.AreEqual(2, Inventory.Cell(0));
-            Assert.AreEqual(17, Inventory.Cell(15));
+            CollectionAssert.AreEqual(new[] { 2, 3, 4, 5 },
+                new[] { Inventory.Pocket(P1, 0), Inventory.Pocket(P1, 1), Inventory.Pocket(P2, 0), Inventory.Pocket(P2, 1) });
+            Assert.AreEqual(6, Inventory.Cell(0));
+            Assert.AreEqual(21, Inventory.Cell(15));
             for (uint i = 1; i <= 16; i++) Assert.IsNull(grid.TryAdd(new ItemInstance(i, 1)), $"item {i}");
             Assert.AreEqual("Inventory is full", grid.TryAdd(new ItemInstance(17, 1)), "one item per cell");
             Assert.AreEqual(16, grid.Count);
@@ -205,6 +207,50 @@ namespace Bonedead.Tests
             inv.Slots[W1] = SwordA; inv.Slots[P2b] = ShieldA;
             inv.Clear();
             Assert.AreEqual(0, inv.Count);
+        }
+
+        [Test]
+        public void PocketsBelongToTheirOwnerOnly()
+        {
+            int p1 = Inventory.Pocket(P1, 0), p2 = Inventory.Pocket(P2, 0);
+            inv.Slots[P1a] = SwordA; inv.Slots[P2a] = ShieldA;
+            Assert.IsNull(Move(P1, P1a, p1), "own pocket from the shared grid");
+            Assert.IsNull(Move(P2, P2a, p2));
+            const string locked = "That is your partner's pocket - view only";
+            Assert.AreEqual(locked, Move(P2, p1, W2), "take from it");
+            Assert.AreEqual(locked, Move(P1, P1b, p2), "put into it");
+            Assert.AreEqual(locked, inv.CheckDrop(P1, p2, ShieldA.Id), "drop from it");
+            Assert.IsNull(inv.CheckDrop(P2, p2, ShieldA.Id), "owner may drop");
+            Assert.AreEqual(SwordA, inv.Slots[p1]);
+            Assert.AreEqual(ShieldA, inv.Slots[p2]);
+        }
+
+        [Test]
+        public void PickupNeverFillsPockets()
+        {
+            inv.Slots[P1a] = SwordA; inv.Slots[P1b] = SwordB; inv.Slots[P2a] = ShieldA; inv.Slots[P2b] = ShieldB;
+            Assert.AreEqual("Inventory is full", inv.TryAdd(Potion), "pockets stay free: they are filled by hand");
+            Assert.IsTrue(inv.Slots[Inventory.Pocket(P1, 0)].IsEmpty);
+        }
+
+        [Test]
+        public void QuickKeySwapsPocketAndHand()
+        {
+            int pocket = Inventory.Pocket(P2, 1);
+            inv.Slots[pocket] = ShieldA; inv.Slots[W2] = SwordA;
+            Assert.IsTrue(Inventory.QuickSwap(P2, 1, inv.Slots[pocket], inv.Right, out int from, out int to));
+            Assert.AreEqual((pocket, W2), (from, to), "full pocket goes to the hand");
+            Assert.IsNull(Move(P2, from, to));
+            Assert.AreEqual(ShieldA, inv.Right);
+            Assert.AreEqual(SwordA, inv.Slots[pocket], "old weapon back into the pocket");
+
+            int empty = Inventory.Pocket(P2, 0);
+            Assert.IsTrue(Inventory.QuickSwap(P2, 0, inv.Slots[empty], inv.Right, out from, out to));
+            Assert.AreEqual((W2, empty), (from, to), "empty pocket takes the hand's item");
+            Assert.IsNull(Move(P2, from, to));
+            Assert.IsTrue(inv.Right.IsEmpty);
+
+            Assert.IsFalse(Inventory.QuickSwap(P1, 0, ItemInstance.None, ItemInstance.None, out _, out _), "both empty: nothing");
         }
     }
 
