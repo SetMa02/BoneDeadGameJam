@@ -88,7 +88,7 @@ namespace Bonedead
             DrawSpells(health, x, y, w);
         }
 
-        // Temporary: each book hand's selected spell and its cost; screen edge glows while a ward or a heal is on.
+        // Temporary: each book hand's selected spell and its cost; screen edge glows green while a heal is on (the ward: BarrierVignette).
         void DrawSpells(ChimeraHealth health, float x, float y, float w)
         {
             var inventory = InventoryNetwork.Instance;
@@ -106,7 +106,6 @@ namespace Bonedead
                 healing |= spell.Kind == SpellKind.Heal && inventory.ActionOf(side) == HandAction.Strike;
             }
             if (line.Length > 0) GUI.Label(new Rect(x - w * 0.5f, y - 68f, w * 2f, 20f), line, centered);
-            if (health.BarrierActive) Edge(new Color(0.65f, 0.35f, 1f, 0.35f));
             if (healing) Edge(new Color(0.3f, 1f, 0.4f, 0.3f));
         }
 

@@ -25,7 +25,7 @@ namespace Bonedead
         public readonly NetworkVariable<float> Health = new NetworkVariable<float>();
         public readonly NetworkVariable<float> MagicShield = new NetworkVariable<float>();
         public readonly NetworkVariable<float> Mana = new NetworkVariable<float>();
-        /// Server time the Arcane Barrier ward fades (0 = no ward); drawn as a violet edge on both screens.
+        /// Server time the Arcane Barrier ward fades (0 = no ward); drawn as the MagicSheild frame on both screens (BarrierVignette).
         public readonly NetworkVariable<double> BarrierUntil = new NetworkVariable<double>();
 
         /// Server: when HP last went down (Heal channels stop on it).
