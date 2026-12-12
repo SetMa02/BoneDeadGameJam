@@ -15,13 +15,13 @@ MonoBehaviour:
   Id: 1
   DisplayName: Sword
   Kind: 1
-  Icon: {fileID: -6120161320376352269, guid: 14ec945c53be3984b8fefc0a0b7388f0, type: 3}
-  LeftHandSprite: {fileID: -3976517178725998775, guid: c012a39413ac558489c1b33cc634b498, type: 3}
-  RightHandSprite: {fileID: -3059997977190960260, guid: 34ca1bf8b1d4ea346949a38911f4efdf, type: 3}
+  Icon: {fileID: 0}
+  LeftHandSprite: {fileID: 0}
+  RightHandSprite: {fileID: 0}
   Behaviour: {fileID: 11400000, guid: 60cce1816933993438ee897ac6d2d31b, type: 2}
   HandScale: 1
-  HeldHandLeft: {fileID: 0}
-  HeldHandRight: {fileID: 0}
+  HeldHandLeft: {fileID: -3976517178725998775, guid: c012a39413ac558489c1b33cc634b498, type: 3}
+  HeldHandRight: {fileID: -3059997977190960260, guid: 34ca1bf8b1d4ea346949a38911f4efdf, type: 3}
   HeldBlockCenterLeft: {x: 0.545, y: 0.59}
   HeldBlockCenterRight: {x: 0.44, y: 0.515}
   HeldBlockRadius: 0.35

@@ -22,7 +22,7 @@ MonoBehaviour:
   DropThrowSpeed: 0
   ObstacleLayers:
     serializedVersion: 2
-    m_Bits: 4294967291
+    m_Bits: 51
   Items:
   - {fileID: 11400000, guid: 3be86b2bc5e83454ba5c98cecd0b16f1, type: 2}
   - {fileID: 11400000, guid: 6dc3662e389377744804b5e749995c88, type: 2}
