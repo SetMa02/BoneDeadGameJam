@@ -23,7 +23,8 @@ namespace Bonedead
 
     /// Server-run harpy: HarpyBrain decides, this flies (CharacterController without gravity, so walls stop it).
     /// Circles at PreferredDistance toward the front of the chimera's view, screeches, dives at the head
-    /// it saw when the dive began; the blow is checked once at the end of the dive (shield blocks it).
+    /// it saw when the dive began; the blow is checked once at the end of the dive. A shield block stuns it
+    /// where it is (in front of the chimera) for StunDuration.
     /// Clients only draw (HarpyView).
     [RequireComponent(typeof(CharacterController))]
     public class HarpyAI : Enemy
@@ -53,10 +54,19 @@ namespace Bonedead
             controller.enabled = IsServer; // clients follow NetworkTransform
             if (!IsServer) return;
             brain = new HarpyBrain(config);
+            // Harpies pass through each other: a dive must not stop on a sister hanging in the way.
+            foreach (var other in All)
+                if (other is HarpyAI harpy && harpy != this) Physics.IgnoreCollision(controller, harpy.controller);
             home = transform.position;
             transform.position = home + Vector3.up * config.HoverHeight; // starts on its perch in the air
             nextCry = Now + UnityEngine.Random.Range(0f, config.IdleCryInterval.y);
             Publish();
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            base.OnNetworkDespawn();
+            GetComponent<HarpyView>().DetachParticles();
         }
 
         public override bool TakeDamage(float damage, string source)
@@ -73,11 +83,7 @@ namespace Bonedead
         void Update()
         {
             if (!IsServer || !IsSpawned || brain == null) return;
-            if (!brain.Alive)
-            {
-                Fall();
-                return;
-            }
+            if (!brain.Alive) return; // hangs where it died and dissolves (HarpyView)
             var body = SharedBody.Instance;
             bool hasTarget = body != null && body.IsSpawned && body.SessionActive;
             Vector3 head = hasTarget ? body.Head.position : Vector3.zero;
@@ -119,6 +125,9 @@ namespace Bonedead
         }
 
         static readonly RaycastHit[] hits = new RaycastHit[16];
+        // Test aid: "-logPos" logs its distance to the head twice a second.
+        static readonly bool logPositions = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-logPos") >= 0;
+        float nextPositionLog;
 
         // First thing a ball of the harpy's width meets going from `from` toward `to` (itself and the chimera skipped).
         float Clearance(Vector3 from, Vector3 to, Collider chimera)
@@ -149,21 +158,40 @@ namespace Bonedead
                     break;
                 case HarpyState.Windup:
                 case HarpyState.Hurt:
-                    return; // hangs in the air: the moment to shoot it
+                case HarpyState.Stunned:
+                    return; // hangs in the air: the moment to shoot it (stunned: right in front, in sword reach)
                 case HarpyState.Dive:
                     goal = diveTarget;
                     speed = config.DiveSpeed;
                     break;
                 default: // Hover, Recovery
                     if (body == null) return;
-                    var point = OrbitPoint(head, body.Head.forward, HitPoint, config.PreferredDistance, height + Center.y, config.OrbitSpeed * dt);
+                    // Each harpy aims at its own spot in the view (centre, left or right of it), so a flock spreads out.
+                    float slot = ((int)(NetworkObjectId % 3) - 1) * config.ViewAngle * 0.55f;
+                    var front = Quaternion.Euler(0f, slot, 0f) * body.Head.forward;
+                    var point = OrbitPoint(head, front, HitPoint, config.PreferredDistance, height + Center.y, config.OrbitSpeed * dt);
                     // A wall closer than PreferredDistance: circle in front of it instead of sliding along it.
                     var level = new Vector3(head.x, point.y, head.z);
+                    Vector3 bearing = (point - level).normalized;
                     float free = Clearance(level, point, body.Collider);
-                    if (free < (point - level).magnitude) point = level + (point - level).normalized * Mathf.Max(1.5f, free - 0.2f);
+                    // Cornered (dead end): it slips round to the side with the most room, so it cannot be walked up to.
+                    if (free < config.PreferredDistance * 0.7f)
+                        for (int turn = 30; turn <= 180; turn += 30)
+                            foreach (int sign in new[] { 1, -1 })
+                            {
+                                Vector3 dir = Quaternion.Euler(0f, sign * turn, 0f) * bearing;
+                                float room = Clearance(level, level + dir * config.PreferredDistance, body.Collider);
+                                if (room > free + 0.5f) { free = room; bearing = dir; }
+                            }
+                    point = level + bearing * Mathf.Max(1.5f, Mathf.Min(config.PreferredDistance, free - 0.2f));
                     goal = point - Center;
                     if (brain.State == HarpyState.Recovery) goal.y += 0.5f; // pulls up after a dive
                     break;
+            }
+            if (logPositions && body != null && Time.time >= nextPositionLog)
+            {
+                nextPositionLog = Time.time + 0.5f;
+                Debug.Log($"[Bonedead] Harpy {NetworkObjectId} {brain.State} {(HitPoint - head).magnitude:0.0} m from the head");
             }
             Vector3 to = goal - transform.position;
             float step = speed * dt;
@@ -183,7 +211,8 @@ namespace Bonedead
             }
             if (InventoryNetwork.Instance.TryBlock(HitPoint, out Side blockedBy))
             {
-                Debug.Log($"[Bonedead] Harpy {NetworkObjectId} dive blocked by the {blockedBy} shield");
+                brain.Stun(Now);
+                Debug.Log($"[Bonedead] Harpy {NetworkObjectId} dive blocked by the {blockedBy} shield: stunned {config.StunDuration:0.#} s at {(HitPoint - body.Head.position).magnitude:0.0} m");
                 return;
             }
             ChimeraHealth.Instance.ApplyDamage(config.AttackDamage, $"harpy {NetworkObjectId} (dive)");
@@ -195,12 +224,6 @@ namespace Bonedead
             nextCry = Now + UnityEngine.Random.Range(config.IdleCryInterval.x, config.IdleCryInterval.y);
             if (brain.State == HarpyState.Idle || brain.State == HarpyState.Hover || brain.State == HarpyState.Recovery)
                 FeelNetwork.Send(FeelCue.HarpyIdle, HitPoint);
-        }
-
-        // Dead: drops straight down to the floor it was spawned on, then fades out (HarpyView).
-        void Fall()
-        {
-            transform.position = Vector3.MoveTowards(transform.position, new Vector3(transform.position.x, home.y, transform.position.z), config.FallSpeed * Time.deltaTime);
         }
 
         void Die()

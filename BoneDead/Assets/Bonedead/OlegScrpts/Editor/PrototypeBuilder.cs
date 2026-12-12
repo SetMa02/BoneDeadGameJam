@@ -479,6 +479,8 @@ namespace Bonedead.EditorTools
             var c = LoadOrCreate<HarpyConfig>($"{EnemiesFolder}/HarpyConfig.asset");
             // About 1.7 m tall in the world, pivot at the feet.
             if (c.Picture == null) c.Picture = ImportSprite($"{HarpyArtFolder}/Harpy_Idle1.png", 1400f / 1.7f, new Vector2(0.5f, 0f));
+            // The team's animations (Assets/Animation/Harpy, frames in Assets/Sprites/Harpy): used as they are.
+            if (c.Animations == null) c.Animations = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/Animation/Harpy/harpy.controller");
             EditorUtility.SetDirty(c);
             return c;
         }
@@ -511,9 +513,23 @@ namespace Bonedead.EditorTools
             picture.sharedMaterial = SpriteUnlitMaterial();
             picture.sprite = config.Picture;
 
+            Animator animator = null;
+            if (config.Animations != null)
+            {
+                animator = picture.gameObject.AddComponent<Animator>(); // clips animate the SpriteRenderer next to it
+                animator.runtimeAnimatorController = config.Animations;
+            }
+
+            var ash = new GameObject("DeathAsh").AddComponent<ParticleSystem>();
+            ash.transform.SetParent(hitPoint, false); // centred on the body like the animated frames
+            ash.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ash.main;
+            main.playOnAwake = false;
+            ash.GetComponent<ParticleSystemRenderer>().sharedMaterial = AshMaterial();
+
             var ai = go.AddComponent<HarpyAI>();
             SetRefs(ai, ("config", config), ("hitPoint", hitPoint));
-            SetRefs(go.AddComponent<HarpyView>(), ("ai", ai), ("picture", picture));
+            SetRefs(go.AddComponent<HarpyView>(), ("ai", ai), ("picture", picture), ("animator", animator), ("deathParticles", ash));
             var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{EnemiesFolder}/Harpy.prefab");
             Object.DestroyImmediate(go);
             RegisterNetworkPrefab(prefab);
@@ -683,6 +699,7 @@ namespace Bonedead.EditorTools
             if (tuning == null) CreateTuning();
             else ConnectTuning(tuning, fresh: false);
             PlaceWitchOnce(witchPrefab);
+            ReplacePlacedEnemies();
             EditorSceneManager.SaveScene(scene);
 
             // The main map is the game: first and enabled in the build list.
@@ -691,6 +708,26 @@ namespace Bonedead.EditorTools
             scenes.Insert(0, new EditorBuildSettingsScene(MainScenePath, true));
             EditorBuildSettings.scenes = scenes.ToArray();
             Debug.Log($"[Bonedead] Runtime installed into {MainScenePath}");
+        }
+
+        /// Enemies dropped straight into the scene (prefab instances) are network objects the session cannot
+        /// respawn: each becomes a spawn point of its prefab on the floor right below it, same name.
+        static void ReplacePlacedEnemies()
+        {
+            foreach (var enemy in Object.FindObjectsByType<Enemy>())
+            {
+                var source = PrefabUtility.GetCorrespondingObjectFromOriginalSource(enemy);
+                if (source == null || source == enemy) continue;
+                Vector3 at = enemy.transform.position;
+                if (Physics.Raycast(at + Vector3.up * 0.5f, Vector3.down, out var hit, 10f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    at = hit.point + Vector3.up * 0.05f;
+                var point = new GameObject($"{enemy.gameObject.name}Spawn").AddComponent<ZombieSpawnPoint>();
+                point.transform.SetParent(enemy.transform.parent, true);
+                point.transform.position = at;
+                point.Prefab = source;
+                Debug.Log($"[Bonedead] Placed {enemy.gameObject.name} at {enemy.transform.position} -> spawn point {point.name} at {at}");
+                Object.DestroyImmediate(PrefabUtility.GetOutermostPrefabInstanceRoot(enemy.gameObject));
+            }
         }
 
         /// One witch spawn point in the main map, only if it has none yet (after that it is the team's to move):

@@ -32,11 +32,12 @@ namespace Bonedead
         public ItemInstance Left => Slots[LeftWeapon];
         public ItemInstance Right => Slots[RightWeapon];
 
-        /// Whether `side` may take from / put into this slot: any cell, or their own weapon slot and pockets.
+        /// Whether `side` may take from / put into this slot in the inventory window: any cell, any pocket
+        /// (the partner's too), only their own weapon slot. Keys 1-2 still swap only their own pockets.
         public static bool CanUse(Side side, int slot) =>
-            side != Side.None && (IsWeaponSlot(slot) ? slot == WeaponSlot(side) : !IsPocket(slot) || PocketOwner(slot) == side);
+            side != Side.None && (!IsWeaponSlot(slot) || slot == WeaponSlot(side));
 
-        static string Locked(int slot) => IsPocket(slot) ? "That is your partner's pocket - view only" : "That is your partner's weapon - view only";
+        const string Locked = "That is your partner's weapon - view only";
 
         /// Key 1/2: pocket `n` <-> own hand. A full pocket goes to the hand (the weapon in it back to the pocket);
         /// an empty pocket takes the hand's item. False when both are empty.
@@ -88,8 +89,8 @@ namespace Bonedead
             if (side == Side.None) return "Not in this session";
             if (!IsValid(from) || !IsValid(to)) return "No such slot";
             if (from == to) return "Same slot";
-            if (!CanUse(side, from)) return Locked(from);
-            if (!CanUse(side, to)) return Locked(to);
+            if (!CanUse(side, from)) return Locked;
+            if (!CanUse(side, to)) return Locked;
             var moving = Slots[from];
             var target = Slots[to];
             if (moving.IsEmpty || moving.Id != expectedFrom || target.Id != expectedTo) return "That slot has changed - try again";
@@ -104,8 +105,8 @@ namespace Bonedead
         public string CheckDrop(Side side, int slot, uint expectedId)
         {
             if (!IsValid(slot)) return "No such slot";
-            if (IsWeaponSlot(slot)) return CanUse(side, slot) ? "Put the weapon in the inventory first" : Locked(slot);
-            if (!CanUse(side, slot)) return Locked(slot);
+            if (IsWeaponSlot(slot)) return CanUse(side, slot) ? "Put the weapon in the inventory first" : Locked;
+            if (!CanUse(side, slot)) return Locked;
             if (Slots[slot].IsEmpty || Slots[slot].Id != expectedId) return "That slot has changed - try again";
             return null;
         }

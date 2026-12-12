@@ -146,7 +146,7 @@ namespace Bonedead
             var selected = selectedSlot >= 0 ? inventory.SlotItem(selectedSlot) : ItemInstance.None;
             string text = selectedSlot >= 0
                 ? $"Holding: {inventory.Def(selected)?.DisplayName} #{selected.Id} (from {inventory.SlotName(selectedSlot)})\nClick a green slot to put it there (occupied = swap). Right-click: cancel."
-                : $"Click an item to take it. All {inventory.CellCount} cells are shared; your weapon and pockets (bottom, keys 1-2) are yours only.\nTab / Esc: close. W/S and turning still work.";
+                : $"Click an item to take it. All {inventory.CellCount} cells and all pockets are shared;\nonly your weapon is yours. Keys 1-2: your own pockets.\nTab / Esc: close. W/S and turning still work.";
             if (Time.unscaledTime - inventory.LastMessageTime < 4f) text += "\n" + inventory.LastMessage;
             GUI.Label(new Rect(panel.x + 8, panel.y + 6, panel.width - 16, panel.height - 12), text, center);
         }
@@ -177,8 +177,8 @@ namespace Bonedead
             {
                 bool own = Inventory.PocketOwner(slot) == mine;
                 int key = (slot - Inventory.FirstPocket) % Inventory.PocketsPerPlayer + 1;
-                Label(new Rect(r.x - 10, r.yMax + 2, r.width + 20, caption), own ? $"[{key}]" : "locked", own ? Gold : Invalid);
-                if (!own) Fill(window, Locked);
+                // The partner's pockets open in the window (no key: 1-2 are your own).
+                Label(new Rect(r.x - 10, r.yMax + 2, r.width + 20, caption), own ? $"[{key}]" : "partner", own ? Gold : Color.white);
             }
 
             if (selectedSlot >= 0 && !isSource)

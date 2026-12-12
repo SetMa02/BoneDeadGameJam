@@ -64,16 +64,31 @@ namespace Bonedead
                 case HarpyState.Hurt:
                     if (age >= config.HurtDuration) Enter(HarpyState.Hover, now);
                     break;
+                case HarpyState.Stunned:
+                    if (age >= config.StunDuration)
+                    {
+                        Enter(HarpyState.Recovery, now);
+                        NextAttack = now + config.RecoveryDuration + config.AttackCooldown;
+                    }
+                    break;
             }
             return Command.None;
         }
 
-        /// Returns true if this killed it. A hit knocks it out of the screech or the dive (no blow lands).
+        /// The dive was blocked by the shield: it hangs stunned for StunDuration.
+        public void Stun(double now)
+        {
+            if (Alive) Enter(HarpyState.Stunned, now);
+        }
+
+        /// Returns true if this killed it. A hit knocks it out of the screech or the dive (no blow lands);
+        /// a stunned harpy takes more and stays stunned.
         public bool TakeDamage(float damage, double now, out float taken)
         {
             taken = 0f;
             if (!Alive) return false;
-            taken = Attacking ? damage * config.DamageTakenWhileAttacking : damage;
+            taken = Attacking ? damage * config.DamageTakenWhileAttacking
+                  : State == HarpyState.Stunned ? damage * config.DamageTakenWhileStunned : damage;
             Health -= taken;
             HurtUntil = now + config.HurtDuration;
             if (Health <= 0f)

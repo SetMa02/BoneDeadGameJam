@@ -210,19 +210,19 @@ namespace Bonedead.Tests
         }
 
         [Test]
-        public void PocketsBelongToTheirOwnerOnly()
+        public void PartnersPocketsAreOpenInTheWindow()
         {
             int p1 = Inventory.Pocket(P1, 0), p2 = Inventory.Pocket(P2, 0);
             inv.Slots[P1a] = SwordA; inv.Slots[P2a] = ShieldA;
             Assert.IsNull(Move(P1, P1a, p1), "own pocket from the shared grid");
             Assert.IsNull(Move(P2, P2a, p2));
-            const string locked = "That is your partner's pocket - view only";
-            Assert.AreEqual(locked, Move(P2, p1, W2), "take from it");
-            Assert.AreEqual(locked, Move(P1, P1b, p2), "put into it");
-            Assert.AreEqual(locked, inv.CheckDrop(P1, p2, ShieldA.Id), "drop from it");
-            Assert.IsNull(inv.CheckDrop(P2, p2, ShieldA.Id), "owner may drop");
-            Assert.AreEqual(SwordA, inv.Slots[p1]);
-            Assert.AreEqual(ShieldA, inv.Slots[p2]);
+            Assert.IsNull(Move(P2, p1, W2), "P2 takes the sword from P1's pocket into his hand");
+            Assert.AreEqual(SwordA, inv.Right);
+            Assert.IsNull(Move(P1, p2, P1b), "P1 takes the shield from P2's pocket into the grid");
+            Assert.AreEqual(ShieldA, inv.Slots[P1b]);
+            Assert.IsNull(Move(P1, P1b, p2), "and puts it back");
+            Assert.IsNull(inv.CheckDrop(P1, p2, ShieldA.Id), "may drop from it too");
+            Assert.AreEqual("That is your partner's weapon - view only", Move(P1, W2, p1), "the partner's hand stays locked");
         }
 
         [Test]

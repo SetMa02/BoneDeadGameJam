@@ -15,7 +15,7 @@ MonoBehaviour:
   Id: 2
   DisplayName: Shield
   Kind: 2
-  Icon: {fileID: 21300000, guid: b2e68a59b8fe20c48b350eb481c22ce0, type: 3}
+  Icon: {fileID: 6433457329407241300, guid: 42043a246715e364494eb9e80e0b6311, type: 3}
   LeftHandSprite: {fileID: 21300000, guid: 0686e85d737d210479d98b51637668c0, type: 3}
   RightHandSprite: {fileID: 21300000, guid: 4bfb00dcd85bbc640a26f665b62ca8ed, type: 3}
   Behaviour: {fileID: 11400000, guid: ea77cf6ee8a4b7d489ad86103577e6d3, type: 2}
