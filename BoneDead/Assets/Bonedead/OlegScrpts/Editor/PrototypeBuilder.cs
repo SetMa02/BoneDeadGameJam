@@ -598,6 +598,8 @@ namespace Bonedead.EditorTools
             var hud = net.AddComponent<PrototypeHUD>();
             SetRefs(session, ("networkManager", nm), ("bodyPrefab", bodyPrefab), ("spawnPoint", spawn));
             SetRefs(hud, ("session", session), ("input", input));
+            // Arcane Barrier frame: the team's art in Assets/Sprites (read only here, never re-imported).
+            SetRefs(net.AddComponent<BarrierVignette>(), ("frame", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprites/MagicSheild.png")));
             SetRefs(net.AddComponent<InventoryUI>(), ("input", input), ("pocketFrame", UiFrame("butt")), ("weaponFrame", UiFrame("butt1")));
 
             // The one camera + audio listener.
