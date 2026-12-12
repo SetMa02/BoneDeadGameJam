@@ -20,6 +20,22 @@ namespace Bonedead
         [Tooltip("Hands never get slower than this while alive (low HP and shield recoil together).")]
         [Range(0.05f, 1f)] public float MinControlMultiplier = 0.2f;
 
+        [Header("Hitstop (after your sword lands a hit)")]
+        [Tooltip("Seconds the sword handles badly after a hit, easing back to normal by the end.")]
+        [Min(0f)] public float HitHeavyTime = 1f;
+        [Tooltip("First part of that time the hand does not move at all: the impact freeze.")]
+        [Min(0f)] public float HitFreezeTime = 0.1f;
+        [Tooltip("How fast the hand follows the mouse right after the freeze (1 = normal).")]
+        [Range(0.05f, 1f)] public float HitControl = 0.2f;
+
+        /// Hand speed factor this long after a sword hit: 0 while frozen, then HitControl rising back to 1.
+        public float Hitstop(float sinceHit)
+        {
+            if (sinceHit < 0f || sinceHit >= HitHeavyTime) return 1f;
+            if (sinceHit < HitFreezeTime) return 0f;
+            return Mathf.Lerp(HitControl, 1f, (sinceHit - HitFreezeTime) / Mathf.Max(0.001f, HitHeavyTime - HitFreezeTime));
+        }
+
         [Header("Shield block area (server)")]
         [Tooltip("Screen aspect the server assumes when it turns the shield picture into a blocking area.")]
         public float ReferenceAspect = 16f / 9f;

@@ -21,7 +21,7 @@ namespace Bonedead
                     if (point.Prefab is HarpyAI h) harpy = h;
                     Instantiate(point.Prefab, point.transform.position, point.transform.rotation).NetworkObject.Spawn(true);
                 }
-            // Test aids: "-zombieAt 0,3.5" / "-harpyAt 0,6" add one at x,z (on the floor) for scripted fights.
+            // Test aids: "-zombieAt 0,3.5" / "-harpyAt 0,6" add one x m right, z m ahead of the player spawn point.
             SpawnAtArg("-zombieAt", zombie);
             SpawnAtArg("-harpyAt", harpy);
         }
@@ -35,7 +35,11 @@ namespace Bonedead
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             if (xz.Length == 2 && float.TryParse(xz[0], System.Globalization.NumberStyles.Float, inv, out float x)
                                && float.TryParse(xz[1], System.Globalization.NumberStyles.Float, inv, out float z))
-                Instantiate(prefab, new Vector3(x, 0.05f, z), Quaternion.identity).NetworkObject.Spawn(true);
+            {
+                var spawn = SessionController.Instance != null ? SessionController.Instance.SpawnPoint : null;
+                Vector3 at = spawn != null ? spawn.position + spawn.rotation * new Vector3(x, 0f, z) : new Vector3(x, 0f, z);
+                Instantiate(prefab, at + Vector3.up * 0.05f, Quaternion.identity).NetworkObject.Spawn(true);
+            }
         }
 
         public static void DespawnAll()

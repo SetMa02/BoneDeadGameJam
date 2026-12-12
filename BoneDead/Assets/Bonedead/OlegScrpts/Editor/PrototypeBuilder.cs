@@ -9,12 +9,15 @@ using UnityEngine.UI;
 
 namespace Bonedead.EditorTools
 {
-    /// Generates the prototype assets and test scene, and builds the Windows player.
+    /// Generates the prototype assets and test scene, installs the runtime (network, HUD, hands) into the main map,
+    /// and builds the Windows player from the main map.
     /// Menu: Bonedead/Rebuild Prototype Scene, Bonedead/Build Windows x64. Also callable with -executeMethod.
     public static class PrototypeBuilder
     {
         const string Root = "Assets/Bonedead";
         const string ScenePath = "Assets/Scenes/Prototype.unity";
+        // The team's main map (Max's level). The builder only swaps our runtime objects in it; the map is untouched.
+        const string MainScenePath = "Assets/Scenes/MapBuidTest.unity";
         const string BuildPath = "Builds/Windows/Bonedead.exe";
         const string HandsFolder = "Assets/Bonedead/Art/Hands";
         const string ItemsFolder = "Assets/Bonedead/Items";
@@ -42,6 +45,7 @@ namespace Bonedead.EditorTools
             var zombiePrefab = CreateZombiePrefab(CreateZombieConfig(config));
             var harpyPrefab = CreateHarpyPrefab(CreateHarpyConfig());
             CreateScene(bodyPrefab, zombiePrefab, harpyPrefab, mats);
+            InstallIntoMainScene(bodyPrefab);
             ConfigurePlayer();
             AssetDatabase.SaveAssets();
             Debug.Log($"[Bonedead] Prototype rebuilt. Body prefab hash {bodyPrefab.GetComponent<NetworkObject>().PrefabIdHash}");
@@ -52,7 +56,7 @@ namespace Bonedead.EditorTools
         {
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
-                scenes = new[] { ScenePath },
+                scenes = new[] { MainScenePath },
                 locationPathName = BuildPath,
                 target = BuildTarget.StandaloneWindows64,
                 options = BuildOptions.None,
@@ -72,6 +76,10 @@ namespace Bonedead.EditorTools
             var shieldBehaviour = LoadOrCreate<ItemBehaviourConfig>($"{ItemsFolder}/ShieldBehaviour.asset", out bool newShield);
             if (newShield) { shieldBehaviour.RecoveryTime = 0.25f; EditorUtility.SetDirty(shieldBehaviour); }
             var shield = Definition("Shield", 2, ItemKind.Shield, shieldBehaviour, DrawShield);
+            // Holding the shield swaps the whole hand picture for a hand gripping it (Art/Hands/*HandShield.png).
+            if (shield.HeldHandLeft == null) shield.HeldHandLeft = HandSprite("LeftHandShield");
+            if (shield.HeldHandRight == null) shield.HeldHandRight = HandSprite("RightHandShield");
+            EditorUtility.SetDirty(shield);
             var book = Definition("Spellbook", 3, ItemKind.Spellbook, CreateSpellbookBehaviour(), DrawBook);
             var healthPotion = Potion("HealthPotion", 4, ItemKind.HealthPotion, 50f, new Color(0.8f, 0.1f, 0.12f));
             var manaPotion = Potion("ManaPotion", 5, ItemKind.ManaPotion, 60f, new Color(0.15f, 0.35f, 0.95f));
@@ -575,7 +583,69 @@ namespace Bonedead.EditorTools
             PlaceZombies(zombiePrefab, harpyPrefab);
             var spawn = new GameObject("SpawnPoint").transform;
             spawn.SetPositionAndRotation(new Vector3(0f, 0.05f, -2f), Quaternion.identity);
+            CreateRuntime(bodyPrefab, spawn, handConfig, null);
+            CreateTuning();
 
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            // Teammates own the build scene list (order/enabled); only register Prototype if it is missing.
+            var scenes = new System.Collections.Generic.List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+            if (!scenes.Exists(s => s.path == ScenePath))
+            {
+                scenes.Add(new EditorBuildSettingsScene(ScenePath, scenes.Count == 0));
+                EditorBuildSettings.scenes = scenes.ToArray();
+            }
+        }
+
+        /// Main map: replaces our runtime objects (Network, HandsCanvas) with fresh ones and keeps everything
+        /// else as the team placed it - the map, lights, minimap, SpawnPoint, item and enemy spawn points, the
+        /// camera (its URP settings) and GameTuning (its slider values).
+        static void InstallIntoMainScene(SharedBody bodyPrefab)
+        {
+            if (!File.Exists(MainScenePath)) { Debug.LogWarning($"[Bonedead] {MainScenePath} not found: runtime not installed."); return; }
+            var scene = EditorSceneManager.OpenScene(MainScenePath, OpenSceneMode.Single);
+            var handConfig = LoadOrCreate<HandControlConfig>($"{Root}/HandControlConfig.asset");
+            GameObject camera = null;
+            Transform spawn = null;
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                if (root.name == "Network" || root.name == "HandsCanvas") Object.DestroyImmediate(root);
+                else if (root.name == "Main Camera") camera = root;
+                else if (root.name == "SpawnPoint") spawn = root.transform;
+            }
+            if (spawn == null) spawn = new GameObject("SpawnPoint").transform;
+            CreateRuntime(bodyPrefab, spawn, handConfig, camera);
+            if (Object.FindAnyObjectByType<GameTuning>() == null) CreateTuning();
+            EditorSceneManager.SaveScene(scene);
+
+            // The main map is the game: first and enabled in the build list.
+            var scenes = new System.Collections.Generic.List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+            scenes.RemoveAll(s => s.path == MainScenePath);
+            scenes.Insert(0, new EditorBuildSettingsScene(MainScenePath, true));
+            EditorBuildSettings.scenes = scenes.ToArray();
+            Debug.Log($"[Bonedead] Runtime installed into {MainScenePath}");
+        }
+
+        /// The "GameTuning" scene object: sliders for enemy damage / detection and sword / fireball damage,
+        /// starting from the current config values.
+        static void CreateTuning()
+        {
+            var zombie = AssetDatabase.LoadAssetAtPath<ZombieConfig>($"{EnemiesFolder}/ZombieConfig.asset");
+            var harpy = AssetDatabase.LoadAssetAtPath<HarpyConfig>($"{EnemiesFolder}/HarpyConfig.asset");
+            var sword = AssetDatabase.LoadAssetAtPath<ItemBehaviourConfig>($"{ItemsFolder}/SwordBehaviour.asset");
+            var fireball = AssetDatabase.LoadAssetAtPath<SpellConfig>($"{ItemsFolder}/Spells/Fireball.asset");
+            var tuning = new GameObject("GameTuning").AddComponent<GameTuning>();
+            tuning.ZombieDamage = zombie.AttackDamage;
+            tuning.ZombieDetection = zombie.DetectionRadius;
+            tuning.HarpyDamage = harpy.AttackDamage;
+            tuning.HarpyDetection = harpy.DetectionRadius;
+            tuning.SwordDamage = sword.MaxDamage;
+            tuning.FireballDamage = fireball.BlastDamage;
+            SetRefs(tuning, ("zombie", zombie), ("harpy", harpy), ("sword", sword), ("fireball", fireball));
+        }
+
+        /// Network + session + input + HUD + hands canvas; the camera is created unless one is given.
+        static void CreateRuntime(SharedBody bodyPrefab, Transform spawn, HandControlConfig handConfig, GameObject camGo)
+        {
             // Networking + session + input + HUD
             var net = new GameObject("Network");
             var nm = net.AddComponent<NetworkManager>();
@@ -603,26 +673,19 @@ namespace Bonedead.EditorTools
             SetRefs(net.AddComponent<InventoryUI>(), ("input", input), ("pocketFrame", UiFrame("butt")), ("weaponFrame", UiFrame("butt1")));
 
             // The one camera + audio listener.
-            var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
-            camGo.transform.SetPositionAndRotation(new Vector3(0f, 8f, -12f), Quaternion.Euler(30f, 20f, 0f));
-            var cam = camGo.AddComponent<Camera>();
-            cam.fieldOfView = 75f;
-            cam.nearClipPlane = 0.05f;
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.05f, 0.05f, 0.08f);
-            camGo.AddComponent<AudioListener>();
-
-            camGo.AddComponent<SharedCameraRig>();
-            CreateHandsCanvas(handInput);
-
-            EditorSceneManager.SaveScene(scene, ScenePath);
-            // Teammates own the build scene list (order/enabled); only register Prototype if it is missing.
-            var scenes = new System.Collections.Generic.List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
-            if (!scenes.Exists(s => s.path == ScenePath))
+            if (camGo == null)
             {
-                scenes.Add(new EditorBuildSettingsScene(ScenePath, scenes.Count == 0));
-                EditorBuildSettings.scenes = scenes.ToArray();
+                camGo = new GameObject("Main Camera") { tag = "MainCamera" };
+                camGo.transform.SetPositionAndRotation(new Vector3(0f, 8f, -12f), Quaternion.Euler(30f, 20f, 0f));
+                var cam = camGo.AddComponent<Camera>();
+                cam.fieldOfView = 75f;
+                cam.nearClipPlane = 0.05f;
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = new Color(0.05f, 0.05f, 0.08f);
             }
+            if (camGo.GetComponent<AudioListener>() == null) camGo.AddComponent<AudioListener>();
+            if (camGo.GetComponent<SharedCameraRig>() == null) camGo.AddComponent<SharedCameraRig>();
+            CreateHandsCanvas(handInput);
         }
 
         /// Local Screen Space Overlay canvas with the two hand images (see HandsOverlay).

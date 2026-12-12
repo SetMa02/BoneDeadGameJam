@@ -14,6 +14,18 @@ namespace Bonedead.Tests
         public void TearDown() => Object.DestroyImmediate(config);
 
         [Test]
+        public void HitstopFreezesThenEasesBackWithinOneSecond()
+        {
+            // Defaults: frozen 0.1 s, then 0.2 rising to 1 by 1 s.
+            Assert.AreEqual(1f, config.Hitstop(-1f));
+            Assert.AreEqual(0f, config.Hitstop(0.05f));
+            Assert.AreEqual(0.2f, config.Hitstop(0.1f), 1e-4f);
+            Assert.AreEqual(0.6f, config.Hitstop(0.55f), 1e-4f);
+            Assert.AreEqual(1f, config.Hitstop(1f));
+            Assert.AreEqual(1f, config.Hitstop(5f));
+        }
+
+        [Test]
         public void SenderIsRateLimitedAndOnlySendsChanges()
         {
             var s = new HandPoseSender(config);

@@ -20,3 +20,8 @@ MonoBehaviour:
   RightHandSprite: {fileID: 21300000, guid: b66805d5ad81c02499949b8807372a4e, type: 3}
   Behaviour: {fileID: 11400000, guid: 9e4e2541aaa47994b9bccaff445dc973, type: 2}
   HandScale: 0.55
+  HeldHandLeft: {fileID: 0}
+  HeldHandRight: {fileID: 0}
+  HeldBlockCenterLeft: {x: 0.545, y: 0.59}
+  HeldBlockCenterRight: {x: 0.44, y: 0.515}
+  HeldBlockRadius: 0.35

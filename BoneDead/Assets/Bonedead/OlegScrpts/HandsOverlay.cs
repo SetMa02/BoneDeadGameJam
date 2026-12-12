@@ -80,10 +80,29 @@ namespace Bonedead
             var rig = SharedCameraRig.Instance;
             ((RectTransform)handsRoot.transform).anchoredPosition = rig != null ? rig.HandsOffset : Vector2.zero;
             double renderTime = hands.NetworkManager.ServerTime.Time - input.Config.InterpolationDelay;
+            SetHand(Side.Left, leftImage, LeftHandSprite, LeftHeight);
+            SetHand(Side.Right, rightImage, RightHandSprite, RightHeight);
             Draw(Side.Left, leftImage, LeftOffset, LeftRotation, leftSamples, renderTime);
             Draw(Side.Right, rightImage, RightOffset, RightRotation, rightSamples, renderTime);
             DrawItem(Side.Left, leftItemImage, ref leftMotion);
             DrawItem(Side.Right, rightItemImage, ref rightMotion);
+        }
+
+        // A raised shield held in a held-hand picture: the whole hand comes up a little bigger.
+        const float HeldBlockScale = 1.1f;
+
+        /// The held item's own hand picture (a hand gripping the shield), else the normal hand.
+        void SetHand(Side side, Image image, Sprite normal, float height)
+        {
+            var inventory = InventoryNetwork.Instance;
+            var def = inventory != null ? inventory.HandDef(side) : null;
+            var held = def != null ? def.HeldHand(side) : null;
+            var sprite = held != null ? held : normal;
+            float scale = held != null && inventory.ActionOf(side) == HandAction.Block ? HeldBlockScale : 1f;
+            image.rectTransform.localScale = Vector3.one * Mathf.Lerp(image.rectTransform.localScale.x, scale, 1f - Mathf.Exp(-14f * Time.deltaTime));
+            if (image.sprite == sprite || sprite == null) return;
+            image.sprite = sprite;
+            image.rectTransform.sizeDelta = new Vector2(height * sprite.rect.width / sprite.rect.height, height);
         }
 
         /// Zombie claws across the middle of the screen, slanting either way.
@@ -98,7 +117,19 @@ namespace Bonedead
         public void Sparks(Side side, bool atTip, int count, Color color)
         {
             var image = side == Side.Left ? leftItemImage : side == Side.Right ? rightItemImage : null;
-            if (image == null || !image.enabled || fx == null) return;
+            if (image == null || fx == null) return;
+            var def = InventoryNetwork.Instance != null ? InventoryNetwork.Instance.HandDef(side) : null;
+            if (def != null && def.HeldHand(side) != null)
+            {
+                // No item picture: sparks on the shield circle of the held-hand picture.
+                var hand = (side == Side.Left ? leftImage : rightImage).rectTransform;
+                var hr = hand.rect;
+                Vector2 uv = def.HeldBlockCenter(side);
+                Vector2 at = new Vector2(Mathf.Lerp(hr.xMin, hr.xMax, uv.x), Mathf.Lerp(hr.yMin, hr.yMax, uv.y));
+                fx.Burst(fx.rectTransform.InverseTransformPoint(hand.TransformPoint(at)), count, color);
+                return;
+            }
+            if (!image.enabled) return;
             var r = image.rectTransform.rect;
             Vector2 local = atTip ? new Vector2(r.center.x, r.yMax) : r.center;
             fx.Burst(fx.rectTransform.InverseTransformPoint(image.rectTransform.TransformPoint(local)), count, color);
@@ -110,7 +141,7 @@ namespace Bonedead
         {
             var inventory = InventoryNetwork.Instance;
             var def = inventory != null ? inventory.HandDef(side) : null;
-            var sprite = def != null ? def.HandSprite(side) : null;
+            var sprite = def != null && def.HeldHand(side) == null ? def.HandSprite(side) : null; // a held-hand picture already shows it
             image.enabled = sprite != null;
             if (sprite == null) return;
             if (image.sprite != sprite)
@@ -181,9 +212,11 @@ namespace Bonedead
         {
             viewport = default; radius = 0f;
             var inventory = InventoryNetwork.Instance;
-            var sprite = inventory != null ? inventory.HandDef(side)?.HandSprite(side) : null;
-            var handSprite = side == Side.Left ? LeftHandSprite : RightHandSprite;
-            if (sprite == null || handSprite == null) return false;
+            var def = inventory != null ? inventory.HandDef(side) : null;
+            var held = def != null ? def.HeldHand(side) : null;
+            var sprite = def != null ? def.HandSprite(side) : null;
+            var handSprite = held != null ? held : side == Side.Left ? LeftHandSprite : RightHandSprite;
+            if ((sprite == null && held == null) || handSprite == null) return false;
 
             bool isLeft = side == Side.Left;
             float mirror = isLeft ? 1f : -1f;
@@ -194,6 +227,18 @@ namespace Bonedead
             Vector2 anchored = PoseToScreen(pose, new Vector2(offset.x * mirror, offset.y), hand, isLeft, input.Config.MinVisibleFraction, canvas);
             Vector2 pivot = (isLeft ? Vector2.zero : new Vector2(canvas.x, 0f)) + anchored;
             float handAngle = (isLeft ? LeftRotation : RightRotation) - pose.x * input.Config.MaxTilt;
+
+            if (held != null)
+            {
+                // The shield is part of the hand picture: its circle, scaled from the hand's corner like on screen.
+                float s = action == HandAction.Block ? HeldBlockScale : 1f;
+                Vector2 uv = def.HeldBlockCenter(side);
+                Vector2 local = new Vector2(isLeft ? uv.x * hand.x : -(1f - uv.x) * hand.x, uv.y * hand.y) * s;
+                Vector2 at = pivot + Rotate(local, handAngle);
+                viewport = new Vector2(at.x / canvas.x, at.y / canvas.y);
+                radius = def.HeldBlockRadius * handH * s / canvas.y;
+                return true;
+            }
 
             ItemPose(action, 0f, inventory.HandDef(side).Kind, out float itemAngle, out float scale);
             float itemH = ItemHeight * inventory.HandDef(side).HandScale * scale, itemW = itemH * sprite.rect.width / sprite.rect.height;
