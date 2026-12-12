@@ -12,14 +12,24 @@ namespace Bonedead
         const int DropTarget = -2;
 
         [SerializeField] LocalInputReader input;
+        [Tooltip("Frame for the shared pockets and the drop slot (Art/UI/butt.png).")]
+        [SerializeField] Texture2D pocketFrame;
+        [Tooltip("Frame for the Main Hand (weapon) slots (Art/UI/butt1.png).")]
+        [SerializeField] Texture2D weaponFrame;
+        [Tooltip("Visible part of the frame picture (x, y, width, height as 0..1 of the PNG, from the top-left): it is what fills a slot.")]
+        [SerializeField] Rect frameVisible = new Rect(0.128f, 0.124f, 0.733f, 0.737f);
+        [Tooltip("Dark inner window of the frame picture (same units): item icons stay inside it, off the decoration.")]
+        [SerializeField] Rect frameWindow = new Rect(0.26f, 0.26f, 0.48f, 0.46f);
+        [Tooltip("Slot size in pixels on a 1280x720 screen; scales with the screen.")]
+        [SerializeField] float slotSize = 88f;
 
         int selectedSlot = -1;
         uint selectedId;
         GUIStyle prompt, small, center;
+        float caption = 22f; // height of a slot caption line
         Texture2D white;
 
-        static readonly Color SlotFill = new Color(0.55f, 0.55f, 0.55f), SlotDark = new Color(0.22f, 0.22f, 0.22f),
-            SlotLight = new Color(0.85f, 0.85f, 0.85f), Gold = new Color(1f, 0.8f, 0.2f), Valid = new Color(0.3f, 0.95f, 0.35f),
+        static readonly Color Gold = new Color(1f, 0.8f, 0.2f), Valid = new Color(0.3f, 0.95f, 0.35f),
             Invalid = new Color(0.9f, 0.2f, 0.2f), Locked = new Color(0.35f, 0.1f, 0.1f, 0.6f);
 
         void OnGUI()
@@ -67,8 +77,11 @@ namespace Bonedead
             // The selected item left its slot (partner moved it, or the server answered): drop the selection.
             if (selectedSlot >= 0 && inventory.SlotItem(selectedSlot).Id != selectedId) selectedSlot = -1;
 
-            float k = Screen.height / 720f;
-            float size = 72f * k, gap = 4f * k, blockGap = 34f * k;
+            float k = Mathf.Min(Screen.height / 720f, Screen.width / 1280f); // narrow screens: shrink instead of overlapping
+            small.fontSize = Mathf.Max(9, Mathf.RoundToInt(13f * k)); // text shrinks with the slots on small screens
+            center.fontSize = Mathf.Max(9, Mathf.RoundToInt(15f * k));
+            caption = 22f * k;
+            float size = slotSize * k, gap = 4f * k, blockGap = 34f * k;
             float top = Screen.height * 0.2f;
             int n = inventory.PocketsPerPlayer;
 
@@ -115,23 +128,22 @@ namespace Bonedead
             bool partnersWeapon = weapon && !Inventory.CanUse(mine, slot);
             bool isSource = slot == selectedSlot;
 
-            DrawSlot(r);
+            Rect window = DrawFrame(r, weapon ? weaponFrame : pocketFrame);
             var def = inventory.Def(item);
             if (def != null && def.Icon != null)
             {
                 var old = GUI.color;
                 if (isSource) GUI.color = new Color(1f, 1f, 1f, 0.3f); // it is "in the hand" now
-                GUI.DrawTexture(Inset(r, 8f), def.Icon.texture, ScaleMode.ScaleToFit);
+                GUI.DrawTexture(window, def.Icon.texture, ScaleMode.ScaleToFit);
                 GUI.color = old;
             }
 
             if (weapon)
             {
-                Outline(r, partnersWeapon ? Invalid : Gold, 2f);
-                Label(new Rect(r.x - 40, r.yMax + 2, r.width + 80, 20), partnersWeapon ? "LOCKED" : "YOUR WEAPON", partnersWeapon ? Invalid : Gold);
-                if (partnersWeapon) Fill(r, Locked);
+                Label(new Rect(r.x - 40, r.yMax + 2, r.width + 80, caption), partnersWeapon ? "LOCKED" : "YOUR WEAPON", partnersWeapon ? Invalid : Gold);
+                if (partnersWeapon) Fill(window, Locked);
             }
-            else Label(new Rect(r.x - 10, r.yMax + 2, r.width + 20, 20), "pocket", Color.white);
+            else Label(new Rect(r.x - 10, r.yMax + 2, r.width + 20, caption), "pocket", Color.white);
 
             if (selectedSlot >= 0 && !isSource)
             {
@@ -156,9 +168,9 @@ namespace Bonedead
 
         void DropSlot(InventoryNetwork inventory, Side mine, Rect r)
         {
-            DrawSlot(r);
-            Label(new Rect(r.x, r.y + r.height * 0.3f, r.width, 24), "DROP", Color.white);
-            Label(new Rect(r.x - 10, r.yMax + 2, r.width + 20, 20), "throw out", Color.white);
+            Rect window = DrawFrame(r, pocketFrame);
+            Label(new Rect(r.x - 10, window.center.y - caption * 0.4f, r.width + 20, caption), "DROP", Color.white);
+            Label(new Rect(r.x - 10, r.yMax + 2, r.width + 20, caption), "throw out", Color.white);
             if (selectedSlot >= 0)
             {
                 bool ok = !Inventory.IsWeaponSlot(selectedSlot);
@@ -181,13 +193,16 @@ namespace Bonedead
             return true;
         }
 
-        // Grey bevelled slot like the reference.
-        void DrawSlot(Rect r)
+        /// Draws the frame PNG so its visible part fills `r` (the transparent margin hangs outside),
+        /// keeping its proportions. Returns the inner window, where the icon goes.
+        Rect DrawFrame(Rect r, Texture2D frame)
         {
-            Fill(r, SlotDark);
-            Fill(Inset(r, 2f), SlotLight);
-            Fill(new Rect(r.x + 4f, r.y + 4f, r.width - 6f, r.height - 6f), SlotDark);
-            Fill(Inset(r, 4f), SlotFill);
+            var full = new Rect(r.x - frameVisible.x / frameVisible.width * r.width, r.y - frameVisible.y / frameVisible.height * r.height,
+                                r.width / frameVisible.width, r.height / frameVisible.height);
+            if (frame != null) GUI.DrawTexture(full, frame, ScaleMode.StretchToFill, true);
+            else Fill(r, new Color(0.2f, 0.2f, 0.2f)); // frame not assigned: still usable
+            return new Rect(full.x + frameWindow.x * full.width, full.y + frameWindow.y * full.height,
+                            frameWindow.width * full.width, frameWindow.height * full.height);
         }
 
         void Fill(Rect r, Color c)
@@ -214,6 +229,5 @@ namespace Bonedead
             GUI.contentColor = old;
         }
 
-        static Rect Inset(Rect r, float d) => new Rect(r.x + d, r.y + d, r.width - 2 * d, r.height - 2 * d);
     }
 }

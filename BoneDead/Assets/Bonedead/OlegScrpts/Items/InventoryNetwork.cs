@@ -24,12 +24,16 @@ namespace Bonedead
         public readonly NetworkList<ItemInstance> Slots = new NetworkList<ItemInstance>();
         public readonly NetworkVariable<HandAction> LeftAction = new NetworkVariable<HandAction>();
         public readonly NetworkVariable<HandAction> RightAction = new NetworkVariable<HandAction>();
+        /// 0..1 strength of each hand's current swing (drawn: a harder swing goes further).
+        public readonly NetworkVariable<float> LeftSwing = new NetworkVariable<float>();
+        public readonly NetworkVariable<float> RightSwing = new NetworkVariable<float>();
 
         SharedBody body;
         Collider bodyCollider; // the head sits inside it: never counts as "in the way"
         Inventory inventory;
         readonly HandActionMachine leftHand = new HandActionMachine(), rightHand = new HandActionMachine();
         uint nextInstanceId;
+        int leftStrikesDone, rightStrikesDone;
 
         public InventoryConfig Config => config;
 
@@ -74,6 +78,7 @@ namespace Bonedead
         public ItemDefinition Def(ItemInstance item) => config.Find(item.Def);
         public ItemDefinition HandDef(Side side) => Def(HandItem(side));
         public HandAction ActionOf(Side side) => side == Side.Left ? LeftAction.Value : RightAction.Value;
+        public float SwingPowerOf(Side side) => side == Side.Left ? LeftSwing.Value : RightSwing.Value;
 
         /// The item the shared view aims at (closest to the view direction inside the cone and range).
         /// The view never pitches, so the cone is measured around the vertical axis: items on the floor right ahead count.
@@ -103,7 +108,8 @@ namespace Bonedead
         {
             if (item != null && item.IsSpawned) PickupRpc(item.NetworkObject); // on the host it may already be gone
         }
-        public void RequestAttack() => AttackRpc();
+        /// A sword swing as the player's own hand measured it; the server re-checks it and picks the damage.
+        public void RequestAttack(float swipeSpeed, float swipeDistance) => AttackRpc(swipeSpeed, swipeDistance);
         public void SetBlockHeld(bool held) => BlockRpc(held);
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
@@ -157,13 +163,31 @@ namespace Bonedead
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-        void AttackRpc(RpcParams p = default)
+        void AttackRpc(float swipeSpeed, float swipeDistance, RpcParams p = default)
         {
             var side = Sender(p);
             if (Gate(side) != null) return;
-            string error = Machine(side).TryAttack(body.ServerNow);
-            if (error != null) Debug.Log($"[Bonedead] {side} attack ignored: {error}");
+            var hand = Machine(side);
+            var sword = hand.Item != null && hand.Item.Kind == ItemKind.Sword ? hand.Item.Behaviour : null;
+            string error = sword == null ? "No sword in this hand" : HandsOverlay.Instance == null ? "No hands" : null;
+            float speed = 0f, power = -1f;
+            if (error == null)
+            {
+                // Never trust the client's number alone: cap it by how fast the poses we received actually moved.
+                float window = Mathf.Max(sword.SwipeSampleWindow, 2f / HandsOverlay.Instance.Config.SendRate);
+                float seen = HandsNetwork.Instance.ReceivedSwipePeak(side, body.ServerNow - MaxSwipeAge, window);
+                speed = float.IsNaN(swipeSpeed) ? 0f : Mathf.Clamp(swipeSpeed, 0f, seen * sword.ServerSpeedTolerance);
+                power = sword.SwingPower(speed);
+                if (float.IsNaN(swipeDistance) || swipeDistance < sword.MinSwipeDistance) error = "Swing too short";
+                else if (power < 0f) error = $"Swing too slow ({speed:0.0})";
+            }
+            if (error == null) error = hand.TryAttack(body.ServerNow, power, sword.DamageFor(power));
+            if (error != null) { Debug.Log($"[Bonedead] {side} attack ignored: {error}"); return; }
+            (side == Side.Left ? LeftSwing : RightSwing).Value = power;
+            Debug.Log($"[Bonedead] {side} swing: speed {swipeSpeed:0.0} (accepted {speed:0.0}), power {power:0.00}, damage {hand.Damage:0.#}");
         }
+
+        const double MaxSwipeAge = 1.5; // a swing is the last moment of a gesture; older poses do not count
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         void BlockRpc(bool held, RpcParams p = default)
@@ -187,8 +211,68 @@ namespace Bonedead
             double now = body.ServerNow;
             leftHand.Tick(now);
             rightHand.Tick(now);
+            ResolveStrikes(leftHand, ref leftStrikesDone, Side.Left);
+            ResolveStrikes(rightHand, ref rightStrikesDone, Side.Right);
             PublishAction(LeftAction, leftHand, Side.Left);
             PublishAction(RightAction, rightHand, Side.Right);
+        }
+
+        // Exactly one hit check per swing, even if a long frame skipped the Strike phase.
+        void ResolveStrikes(HandActionMachine hand, ref int done, Side side)
+        {
+            if (hand.StrikeCount == done) return;
+            done = hand.StrikeCount;
+            var sword = hand.Item != null ? hand.Item.Behaviour : null;
+            if (sword == null) return;
+
+            Vector3 head = body.Head.position, forward = Vector3.ProjectOnPlane(body.Head.forward, Vector3.up);
+            ZombieAI target = null;
+            float best = float.MaxValue;
+            foreach (var zombie in ZombieAI.All)
+            {
+                if (!zombie.Alive) continue;
+                Vector3 to = zombie.HitPoint - head;
+                float distance = to.magnitude;
+                if (distance > sword.Reach || distance >= best) continue;
+                if (Vector3.Angle(forward, Vector3.ProjectOnPlane(to, Vector3.up)) > sword.ConeAngle) continue;
+                if (ZombieAttack.Reach(head, zombie.HitPoint, sword.Reach, config.ObstacleLayers, bodyCollider, zombie.Body) != null) continue;
+                best = distance;
+                target = zombie;
+            }
+            if (target != null) target.TakeDamage(hand.Damage, $"{side} sword (power {hand.Power:0.00})");
+            else Debug.Log($"[Bonedead] {side} sword hit nothing");
+        }
+
+        /// Server: is a blow from `attackFrom` stopped by a raised shield? The shield's blocking area is its
+        /// picture on screen (with the recoil offset), not just "LMB held". A block throws that hand back.
+        public bool TryBlock(Vector3 attackFrom, out Side blockedBy)
+        {
+            blockedBy = Side.None;
+            var overlay = HandsOverlay.Instance;
+            var hands = HandsNetwork.Instance;
+            if (overlay == null || hands == null) return false;
+            Vector3 head = body.Head.position;
+            var view = Quaternion.Euler(0f, body.Head.eulerAngles.y, 0f);
+            foreach (var side in new[] { Side.Left, Side.Right })
+            {
+                var hand = Machine(side);
+                if (!hand.Blocking || hand.Item == null) continue;
+                var shield = hand.Item.Behaviour;
+                float aspect = overlay.ReferenceAspect;
+                if (!overlay.ItemOnScreen(side, hands.ServerEffectivePose(side), HandAction.Block, aspect, out var viewport, out float radius)) continue;
+                if (!ShieldGuard.Blocks(head, view, attackFrom, viewport, radius * shield.BlockAreaScale, body.Config.CameraFOV, aspect))
+                {
+                    Vector3 local = Quaternion.Inverse(view) * (attackFrom - head);
+                    float tan = Mathf.Tan(body.Config.CameraFOV * 0.5f * Mathf.Deg2Rad);
+                    Debug.Log($"[Bonedead] {side} shield raised but missed: shield at viewport ({viewport.x:0.00}, {viewport.y:0.00}) r {radius * shield.BlockAreaScale:0.00}, " +
+                              $"blow from viewport ({0.5f + local.x / (local.z * tan * aspect) / 2f:0.00}, {0.5f + local.y / (local.z * tan) / 2f:0.00})");
+                    continue;
+                }
+                hands.ApplyRecoil(side, HandRecoil.PushFor(ShieldGuard.ViewOffset(head, view, attackFrom), shield), hand.Item.Id);
+                blockedBy = side;
+                return true;
+            }
+            return false;
         }
 
         void PublishAction(NetworkVariable<HandAction> variable, HandActionMachine hand, Side side)

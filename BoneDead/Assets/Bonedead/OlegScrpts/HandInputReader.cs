@@ -16,9 +16,13 @@ namespace Bonedead
         float demoTime;
         // Item use of the local hand: the sword gesture in progress and the shield hold last sent.
         bool gesturing;
-        float gestureTravel;
+        readonly SwipeMeter swipe = new SwipeMeter();
         bool sentBlock;
         uint usedItemId;
+        // Test aids: scripted sword swings ("-autoSwipe fast|slow|jitter") and a fixed hand pose ("-holdPose 0.3,0.2").
+        string autoSwipe;
+        Vector2? holdPose;
+        double autoSwipeStart = double.NegativeInfinity;
         long lastAutoSecond;
 
         /// Pose of the local hand as the local player drives it (drawn without waiting for the server).
@@ -33,7 +37,28 @@ namespace Bonedead
             // Test aid: "-handDemo" moves the local hand by itself so sync can be checked without a mouse.
             demo = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-handDemo") >= 0;
             // Test aid: "-autoUse" swings an equipped sword every 2 server seconds / keeps a shield raised.
-            autoUse = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-autoUse") >= 0;
+            var args = System.Environment.GetCommandLineArgs();
+            autoUse = System.Array.IndexOf(args, "-autoUse") >= 0;
+            int i = System.Array.IndexOf(args, "-autoSwipe");
+            if (i >= 0 && i + 1 < args.Length) autoSwipe = args[i + 1].ToLowerInvariant();
+            i = System.Array.IndexOf(args, "-holdPose");
+            if (i >= 0 && i + 1 < args.Length)
+            {
+                var xy = args[i + 1].Split(',');
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                if (xy.Length == 2 && float.TryParse(xy[0], System.Globalization.NumberStyles.Float, inv, out float x)
+                                   && float.TryParse(xy[1], System.Globalization.NumberStyles.Float, inv, out float y))
+                    holdPose = HandPoseState.Clamp(new Vector2(x, y));
+            }
+        }
+
+        /// How fast the hand follows the mouse now: low shared HP and a recent shield blow both slow it,
+        /// never below MinControlMultiplier while alive.
+        public float ControlMultiplier(Side side)
+        {
+            float health = ChimeraHealth.Instance != null ? config.HealthSpeedCurve.Evaluate(ChimeraHealth.Instance.HealthRatio) : 1f;
+            float recoil = HandsNetwork.Instance != null ? HandsNetwork.Instance.RecoilControl(side) : 1f;
+            return Mathf.Clamp(health * recoil, config.MinControlMultiplier, 1f);
         }
 
         void Update()
@@ -53,21 +78,22 @@ namespace Bonedead
 
             var body = SharedBody.Instance;
             bool sessionActive = body != null && body.Hud.Value.SessionActive;
-            Driving = sessionActive && (demo || (movementInput.HasControl && Mouse.current != null));
-
-            Vector2 before = LocalPose;
-            LocalPose = Driving ? NextPose() : Vector2.zero; // focus loss / Esc / inventory: back to rest
-            if (!sessionActive) return; // server ignores poses until both players are in
+            bool scripted = demo || holdPose.HasValue || autoSwipe != null;
+            Driving = sessionActive && (scripted || (movementInput.HasControl && Mouse.current != null));
 
             var side = SessionController.Instance.LocalSide;
-            UseItem(side, (LocalPose - before).magnitude);
+            if (autoSwipe != null && Driving) TickAutoSwipeClock();
+            LocalPose = Driving ? NextPose(side) : Vector2.zero; // focus loss / Esc / inventory: back to rest
+            if (!sessionActive) return; // server ignores poses until both players are in
+
+            UseItem(side);
             if (sender.ShouldSend(LocalPose, Time.realtimeSinceStartupAsDouble, hands.StateOf(side).Seq, out int seq))
                 hands.SubmitPose(LocalPose, seq);
         }
 
         // The equipped item decides what LMB does. The hand's input is rebuilt whenever its item changes,
         // and dropped (gesture cancelled, shield lowered) whenever the player loses control.
-        void UseItem(Side side, float travel)
+        void UseItem(Side side)
         {
             var inventory = InventoryNetwork.Instance;
             if (inventory == null) return;
@@ -80,15 +106,13 @@ namespace Bonedead
                 SendBlock(inventory, false);
             }
 
-            if (autoUse && def != null)
+            if (autoUse && def != null && def.Kind == ItemKind.Shield)
             {
-                if (def.Kind == ItemKind.Shield) SendBlock(inventory, true);
-                long second = (long)System.Math.Floor(SharedBody.Instance.ServerNow);
-                if (def.Kind == ItemKind.Sword && second % 2 == 0 && second != lastAutoSecond) { lastAutoSecond = second; inventory.RequestAttack(); }
+                SendBlock(inventory, true);
                 return;
             }
 
-            bool lmb = Driving && !demo && Mouse.current.leftButton.isPressed;
+            bool lmb = Driving && (autoSwipe != null ? AutoSwipeHeld() : !demo && !holdPose.HasValue && Mouse.current.leftButton.isPressed);
             if (def == null || !Driving)
             {
                 gesturing = false;
@@ -98,13 +122,16 @@ namespace Bonedead
             if (def.Kind == ItemKind.Shield) SendBlock(inventory, lmb);
             else if (def.Kind == ItemKind.Sword)
             {
-                // Gesture: press LMB, swing the hand, release. Enough travel = one attack.
-                if (lmb && !gesturing) { gesturing = true; gestureTravel = 0f; }
-                if (gesturing && lmb) gestureTravel += travel;
+                // Gesture: press LMB, swing the hand, release. Speed = fastest stretch of the swing over a fixed window.
+                var sword = def.Behaviour;
+                if (lmb && !gesturing) { gesturing = true; swipe.Reset(); }
+                if (gesturing && lmb) swipe.Add(Time.unscaledTimeAsDouble, LocalPose, sword.SwipeSampleWindow);
                 if (gesturing && !lmb)
                 {
                     gesturing = false;
-                    if (gestureTravel >= def.Behaviour.GestureTravel) inventory.RequestAttack();
+                    bool swing = swipe.Distance >= sword.MinSwipeDistance && sword.SwingPower(swipe.PeakSpeed) >= 0f;
+                    if (swing) inventory.RequestAttack(swipe.PeakSpeed, swipe.Distance);
+                    if (autoSwipe != null) Debug.Log($"[Bonedead] Swipe {autoSwipe}: distance {swipe.Distance:0.00}, speed {swipe.PeakSpeed:0.0} -> {(swing ? "attack sent" : "not a swing")}");
                 }
             }
         }
@@ -116,12 +143,42 @@ namespace Bonedead
             inventory.SetBlockHeld(held);
         }
 
-        Vector2 NextPose()
+        Vector2 NextPose(Side side)
         {
             if (demo) return DemoPose();
-            Vector2 delta = Mouse.current.delta.ReadValue() * config.MouseSensitivity;
+            if (holdPose.HasValue) return holdPose.Value;
+            if (autoSwipe != null) return AutoSwipePose();
+            Vector2 delta = Mouse.current.delta.ReadValue() * config.MouseSensitivity * ControlMultiplier(side);
             if (config.InvertY) delta.y = -delta.y;
             return HandPoseState.Clamp(LocalPose + delta);
+        }
+
+        // Every 3 server seconds: hold "LMB" and move the hand right-to-left across the screen like a mouse would,
+        // slowed by the same control multiplier (so low HP gives a slower swing).
+        float AutoSwipeDuration => autoSwipe == "fast" ? 0.15f : autoSwipe == "slow" ? 0.9f : 0.4f;
+        float AutoSwipeTravel => autoSwipe == "jitter" ? 0.06f : 1.2f;
+
+        // Called before the pose is computed, so a new swing starts from its first pose (no jump inside the gesture).
+        void TickAutoSwipeClock()
+        {
+            double now = SharedBody.Instance.ServerNow;
+            long second = (long)System.Math.Floor(now);
+            if (second % 3 == 0 && second != lastAutoSecond) { lastAutoSecond = second; autoSwipeStart = now; }
+        }
+
+        bool AutoSwipeHeld()
+        {
+            double now = SharedBody.Instance.ServerNow;
+            float duration = AutoSwipeDuration / ControlMultiplier(SessionController.Instance.LocalSide);
+            return now - autoSwipeStart <= duration;
+        }
+
+        Vector2 AutoSwipePose()
+        {
+            float duration = AutoSwipeDuration / ControlMultiplier(SessionController.Instance.LocalSide);
+            float t = Mathf.Clamp01((float)((SharedBody.Instance.ServerNow - autoSwipeStart) / duration));
+            var from = new Vector2(AutoSwipeTravel * 0.5f, 0.2f);
+            return Vector2.Lerp(from, new Vector2(-from.x, -0.1f), t);
         }
 
         // Circle for 6 s, then hold a fixed pose: both screens must end up showing the same spot.

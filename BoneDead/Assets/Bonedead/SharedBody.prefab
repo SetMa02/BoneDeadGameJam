@@ -14,6 +14,7 @@ GameObject:
   - component: {fileID: 7288556646318665484}
   - component: {fileID: 4067996204764981300}
   - component: {fileID: 8995730079990610413}
+  - component: {fileID: 1014913907322209983}
   - component: {fileID: 4594804279006526764}
   m_Layer: 0
   m_Name: SharedBody
@@ -164,6 +165,22 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.HandsNetwork
   ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &1014913907322209983
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2537452781793348576}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a7dc823e7d82a914ca9be74f6b039fdb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.ChimeraHealth
+  ShowTopMostFoldoutHeaderGroup: 1
+  maxHealth: 100
+  startMagicShield: 0
+  magicShieldTestAmount: 30
 --- !u!114 &4594804279006526764
 MonoBehaviour:
   m_ObjectHideFlags: 0

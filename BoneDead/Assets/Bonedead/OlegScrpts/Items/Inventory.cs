@@ -120,6 +120,12 @@ namespace Bonedead
         public bool IsIdle => State == HandAction.Idle;
         public bool HitboxActive => State == HandAction.Strike;
         public bool Blocking => State == HandAction.Block;
+        public ItemDefinition Item => item;
+        /// The current/last swing: 0..1 strength and the damage the server worked out when it started.
+        public float Power { get; private set; }
+        public float Damage { get; private set; }
+        /// Counts Strike phases entered; the owner resolves each hit once (a long frame may skip past Strike).
+        public int StrikeCount { get; private set; }
 
         /// The item in this hand changed (already checked to be Idle): old behaviour is dropped entirely.
         public void SetItem(ItemDefinition def)
@@ -135,10 +141,12 @@ namespace Bonedead
             blockHeld = false;
         }
 
-        public string TryAttack(double now)
+        public string TryAttack(double now, float power = 1f, float damage = 0f)
         {
             if (item == null || item.Kind != ItemKind.Sword) return "No sword in this hand";
             if (!IsIdle) return "Hand is busy";
+            Power = power;
+            Damage = damage;
             Enter(HandAction.Windup, now + item.Behaviour.WindupTime);
             return null;
         }
@@ -155,7 +163,7 @@ namespace Bonedead
             if (now < Until) return;
             switch (State)
             {
-                case HandAction.Windup: Enter(HandAction.Strike, Until + item.Behaviour.StrikeTime); break;
+                case HandAction.Windup: Enter(HandAction.Strike, Until + item.Behaviour.StrikeTime); StrikeCount++; break;
                 case HandAction.Strike: Enter(HandAction.Recovery, Until + item.Behaviour.RecoveryTime); break;
                 case HandAction.Recovery:
                     State = HandAction.Idle;

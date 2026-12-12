@@ -20,6 +20,12 @@ namespace Bonedead.EditorTools
         const string ItemsFolder = "Assets/Bonedead/Items";
         const string ItemArtFolder = "Assets/Bonedead/Art/Items";
         const string InventoryConfigPath = ItemsFolder + "/InventoryConfig.asset";
+        const string UiArtFolder = "Assets/Bonedead/Art/UI";
+        const string ZombieArtFolder = "Assets/Bonedead/Art/Zombie";
+        const string EnemiesFolder = "Assets/Bonedead/Enemies";
+        // Zombie PNGs: 1080x1920 canvases, feet 20 px above the bottom edge. 1000 px = 1 m -> 1.92 m tall canvas.
+        const float ZombiePixelsPerUnit = 1000f;
+        static readonly Vector2 ZombiePivot = new Vector2(0.5f, 20f / 1920f);
 
         [MenuItem("Bonedead/Rebuild Prototype Scene")]
         public static void BuildAll()
@@ -32,7 +38,8 @@ namespace Bonedead.EditorTools
             var inventoryConfig = CreateItems();
             var worldItemPrefab = CreateWorldItemPrefab(inventoryConfig);
             var bodyPrefab = CreateBodyPrefab(config, inventoryConfig, worldItemPrefab);
-            CreateScene(bodyPrefab, mats);
+            var zombiePrefab = CreateZombiePrefab(CreateZombieConfig(config));
+            CreateScene(bodyPrefab, zombiePrefab, mats);
             ConfigurePlayer();
             AssetDatabase.SaveAssets();
             Debug.Log($"[Bonedead] Prototype rebuilt. Body prefab hash {bodyPrefab.GetComponent<NetworkObject>().PrefabIdHash}");
@@ -197,6 +204,7 @@ namespace Bonedead.EditorTools
 
             var body = go.AddComponent<SharedBody>();
             go.AddComponent<HandsNetwork>();
+            go.AddComponent<ChimeraHealth>();
             SetRefs(go.AddComponent<InventoryNetwork>(), ("config", inventoryConfig), ("worldItemPrefab", worldItemPrefab), ("dropOrigin", dropOrigin));
             var so = new SerializedObject(body);
             so.FindProperty("config").objectReferenceValue = config;
@@ -224,7 +232,128 @@ namespace Bonedead.EditorTools
             EditorUtility.SetDirty(list);
         }
 
-        static void CreateScene(SharedBody bodyPrefab, Materials mats)
+        // ---- Zombie: config (tuning + art), network prefab. Existing config values are kept as edited. ----
+
+        static ZombieConfig CreateZombieConfig(MovementConfig movement)
+        {
+            Directory.CreateDirectory(EnemiesFolder);
+            var c = LoadOrCreate<ZombieConfig>($"{EnemiesFolder}/ZombieConfig.asset");
+            Sprite Art(string name) => ImportSprite($"{ZombieArtFolder}/{name}.png", ZombiePixelsPerUnit, ZombiePivot);
+            if (c.IdleFrames == null || c.IdleFrames.Length == 0) c.IdleFrames = new[] { Art("ENEMY1"), Art("ENEMY2"), Art("ENEMY3") };
+            if (c.AttackUpper == null) c.AttackUpper = Art("ENEMY_ATTACK_UP");
+            if (c.AttackMiddle == null) c.AttackMiddle = Art("ENEMY_ATTACK_Middle");
+            if (c.AttackLower == null) c.AttackLower = Art("ENEMY_ATTACK_DOWN");
+            if (c.Hurt == null) c.Hurt = Art("ENEMY_HURT");
+            if (c.Death == null) c.Death = Art("ENEMY_DEATH");
+            if (c.Physics == null) c.Physics = movement;
+            EditorUtility.SetDirty(c);
+            return c;
+        }
+
+        /// Server-simulated zombie: CharacterController + ZombieAI, NetworkTransform (position only; the picture
+        /// turns to the viewer by itself), a billboard picture and a death ash ParticleSystem.
+        static ZombieAI CreateZombiePrefab(ZombieConfig config)
+        {
+            var go = new GameObject("Zombie");
+            var cc = go.AddComponent<CharacterController>(); // same size every frame, whatever picture is shown
+            cc.height = 1.7f;
+            cc.radius = 0.3f;
+            cc.center = new Vector3(0f, 0.85f, 0f);
+            cc.skinWidth = 0.04f;
+            cc.minMoveDistance = 0f;
+            cc.excludeLayers = 1 << 2; // walks through dropped items (Ignore Raycast) like the chimera does, never stuck behind a sword
+            go.AddComponent<NetworkObject>();
+            var nt = go.AddComponent<NetworkTransform>();
+            nt.AuthorityMode = NetworkTransform.AuthorityModes.Server;
+            nt.SyncRotAngleX = nt.SyncRotAngleY = nt.SyncRotAngleZ = false;
+            nt.SyncScaleX = nt.SyncScaleY = nt.SyncScaleZ = false;
+            nt.Interpolate = true;
+
+            var hitPoint = new GameObject("HitPoint").transform;
+            hitPoint.SetParent(go.transform, false);
+            hitPoint.localPosition = new Vector3(0f, 1.2f, 0f);
+
+            var picture = new GameObject("Picture").AddComponent<SpriteRenderer>();
+            picture.transform.SetParent(go.transform, false);
+            picture.sharedMaterial = SpriteUnlitMaterial();
+            picture.sprite = config.IdleFrames.Length > 0 ? config.IdleFrames[0] : null;
+
+            var ash = new GameObject("DeathAsh").AddComponent<ParticleSystem>();
+            ash.transform.SetParent(go.transform, false);
+            ash.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ash.main;
+            main.playOnAwake = false;
+            ash.GetComponent<ParticleSystemRenderer>().sharedMaterial = AshMaterial();
+
+            var ai = go.AddComponent<ZombieAI>();
+            SetRefs(ai, ("config", config), ("hitPoint", hitPoint));
+            SetRefs(go.AddComponent<ZombieView>(), ("ai", ai), ("picture", picture), ("deathParticles", ash));
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{EnemiesFolder}/Zombie.prefab");
+            Object.DestroyImmediate(go);
+            RegisterNetworkPrefab(prefab);
+            return prefab.GetComponent<ZombieAI>();
+        }
+
+        // Soft round dot for the ash, drawn with the unlit sprite shader (alpha blended, vertex colour).
+        static Material AshMaterial()
+        {
+            string texPath = $"{Root}/Generated/AshDot.png";
+            if (!File.Exists(texPath))
+            {
+                var tex = new Texture2D(32, 32, TextureFormat.RGBA32, false);
+                for (int y = 0; y < 32; y++)
+                    for (int x = 0; x < 32; x++)
+                    {
+                        float d = new Vector2(x - 15.5f, y - 15.5f).magnitude / 16f;
+                        tex.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(1f - d) * Mathf.Clamp01(1f - d)));
+                    }
+                File.WriteAllBytes(texPath, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(texPath);
+                var importer = (TextureImporter)AssetImporter.GetAtPath(texPath);
+                importer.textureType = TextureImporterType.Default;
+                importer.alphaIsTransparency = true;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.SaveAndReimport();
+            }
+            string path = $"{Root}/Generated/DeathAsh.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(SpriteUnlitMaterial().shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        /// Inventory frame PNGs as plain textures for IMGUI: full size (no power-of-two squeeze), mipmapped
+        /// so the 1254 px frames stay smooth when drawn ~100 px wide.
+        static Texture2D UiFrame(string name)
+        {
+            string path = $"{UiArtFolder}/{name}.png";
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer == null)
+            {
+                Debug.LogWarning($"[Bonedead] {path} not found: inventory slots fall back to plain squares.");
+                return null;
+            }
+            if (importer.textureType != TextureImporterType.Default || importer.npotScale != TextureImporterNPOTScale.None ||
+                !importer.alphaIsTransparency || !importer.mipmapEnabled || importer.wrapMode != TextureWrapMode.Clamp)
+            {
+                importer.textureType = TextureImporterType.Default;
+                importer.npotScale = TextureImporterNPOTScale.None;
+                importer.alphaIsTransparency = true;
+                importer.mipmapEnabled = true;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.maxTextureSize = 2048;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        static void CreateScene(SharedBody bodyPrefab, ZombieAI zombiePrefab, Materials mats)
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             // Load after NewScene: it unloads unreferenced assets, which would leave a dead reference.
@@ -232,6 +361,7 @@ namespace Bonedead.EditorTools
 
             BuildLevel(mats);
             PlaceItems();
+            PlaceZombies(zombiePrefab);
             var spawn = new GameObject("SpawnPoint").transform;
             spawn.SetPositionAndRotation(new Vector3(0f, 0.05f, -2f), Quaternion.identity);
 
@@ -257,7 +387,7 @@ namespace Bonedead.EditorTools
             var hud = net.AddComponent<PrototypeHUD>();
             SetRefs(session, ("networkManager", nm), ("bodyPrefab", bodyPrefab), ("spawnPoint", spawn));
             SetRefs(hud, ("session", session), ("input", input));
-            SetRefs(net.AddComponent<InventoryUI>(), ("input", input));
+            SetRefs(net.AddComponent<InventoryUI>(), ("input", input), ("pocketFrame", UiFrame("butt")), ("weaponFrame", UiFrame("butt1")));
 
             // The one camera + audio listener.
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
@@ -360,6 +490,46 @@ namespace Bonedead.EditorTools
                 importer.SaveAndReimport();
             }
             return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        /// World sprite with a fixed scale and pivot, so every frame of a set stands on the same spot.
+        static Sprite ImportSprite(string path, float pixelsPerUnit, Vector2 pivot)
+        {
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            var settings = new TextureImporterSettings();
+            importer.ReadTextureSettings(settings);
+            if (importer.textureType != TextureImporterType.Sprite || importer.spriteImportMode != SpriteImportMode.Single ||
+                !importer.alphaIsTransparency || importer.spritePixelsPerUnit != pixelsPerUnit ||
+                settings.spriteAlignment != (int)SpriteAlignment.Custom || importer.spritePivot != pivot || importer.maxTextureSize != 2048)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.alphaIsTransparency = true;
+                importer.mipmapEnabled = true; // seen from metres away: no shimmering
+                importer.spritePixelsPerUnit = pixelsPerUnit;
+                importer.maxTextureSize = 2048;
+                importer.ReadTextureSettings(settings);
+                settings.spriteAlignment = (int)SpriteAlignment.Custom;
+                settings.spritePivot = pivot;
+                settings.spriteMeshType = SpriteMeshType.FullRect;
+                importer.SetTextureSettings(settings);
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        /// Test zombies: one in the corridor just past detection range from the spawn (walk ~2 m forward and it comes,
+        /// over the stairs), one in the end room.
+        static void PlaceZombies(ZombieAI prefab)
+        {
+            var root = new GameObject("Enemies").transform;
+            foreach (var (name, pos) in new[] { ("ZombieSpawn_Corridor", new Vector3(0f, 0.05f, 11.5f)), ("ZombieSpawn_EndRoom", new Vector3(20f, 0.05f, 24f)) })
+            {
+                var point = new GameObject(name).AddComponent<ZombieSpawnPoint>();
+                point.transform.SetParent(root, false);
+                point.transform.position = pos;
+                point.Prefab = prefab;
+            }
         }
 
         /// Test items (spawned fresh by the server every session). Two straight ahead of the spawn point.

@@ -73,11 +73,34 @@ namespace Bonedead
             GUILayout.EndArea();
         }
 
+        // Shared HP bar bottom-centre, magic shield (if any) as a blue bar above it.
+        void DrawHealth()
+        {
+            var health = ChimeraHealth.Instance;
+            if (health == null) return;
+            float w = Screen.width * 0.25f, h = 14f, x = (Screen.width - w) / 2f, y = Screen.height - 34f;
+            Bar(new Rect(x, y, w, h), health.HealthRatio, new Color(0.75f, 0.1f, 0.1f));
+            GUI.Label(new Rect(x, y - 46f, w, 20f), $"HP {health.Health.Value:0}/{health.MaxHealth:0}" +
+                (health.MagicShield.Value > 0f ? $"   magic {health.MagicShield.Value:0}" : ""));
+            if (health.MagicShield.Value > 0f) Bar(new Rect(x, y - 24f, w, 4f), Mathf.Clamp01(health.MagicShield.Value / health.MaxHealth), new Color(0.3f, 0.5f, 1f));
+        }
+
+        static void Bar(Rect r, float fill, Color c)
+        {
+            var old = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, 0.6f);
+            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            GUI.color = c;
+            GUI.DrawTexture(new Rect(r.x, r.y, r.width * fill, r.height), Texture2D.whiteTexture);
+            GUI.color = old;
+        }
+
         void DrawSession(SharedBody body)
         {
             var hud = body.Hud.Value;
             double now = body.ServerNow;
             bool left = session.LocalSide == Side.Left;
+            DrawHealth();
 
             if (input.InventoryOpen)
             {

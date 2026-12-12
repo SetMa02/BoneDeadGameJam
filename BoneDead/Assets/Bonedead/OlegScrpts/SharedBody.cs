@@ -66,6 +66,7 @@ namespace Bonedead
         float yaw;
 
         public Transform Head => head;
+        public Collider Collider => controller;
         public MovementConfig Config => config;
         public double ServerNow => NetworkManager.ServerTime.Time;
 
@@ -93,11 +94,13 @@ namespace Bonedead
                 motor = new BodyMotor(controller, config);
                 fallStartY = transform.position.y;
                 yaw = transform.eulerAngles.y;
+                ZombieSpawnPoint.SpawnAll(); // enemies live as long as the session's body
             }
         }
 
         public override void OnNetworkDespawn()
         {
+            if (IsServer) ZombieSpawnPoint.DespawnAll();
             if (Instance == this) Instance = null;
         }
 
@@ -224,6 +227,8 @@ namespace Bonedead
                 nextPositionLog = Time.time + 0.5f;
                 var p = transform.position;
                 Debug.Log($"[Bonedead] Pos {who} {p.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)} yaw {transform.eulerAngles.y:0.0}");
+                foreach (var zombie in ZombieAI.All)
+                    Debug.Log($"[Bonedead] Zombie {who} {zombie.NetworkObjectId} {zombie.Net.Value.State} at {zombie.transform.position.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)}");
             }
             if (Time.time >= nextItemLog)
             {
