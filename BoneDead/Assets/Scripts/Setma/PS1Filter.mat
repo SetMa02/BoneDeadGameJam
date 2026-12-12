@@ -25,10 +25,10 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _ColorSteps: 46.1
+    - _ColorSteps: 50.2
     - _DitherAmount: 1
-    - _PixelHeight: 460
-    - _Strength: 0.56
+    - _PixelHeight: 547
+    - _Strength: 1
     m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1
