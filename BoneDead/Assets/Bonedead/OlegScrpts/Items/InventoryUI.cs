@@ -2,8 +2,8 @@ using UnityEngine;
 
 namespace Bonedead
 {
-    /// Local inventory window (Tab) and the "E - Pick up" prompt, laid out like the reference:
-    /// P1 block top-left [weapon][pocket][pocket], P2 block top-right [pocket][pocket][weapon], drop slot after it.
+    /// Local inventory window (Tab) and the "E - Pick up" prompt: the shared grid (4x4 by default, one item
+    /// per cell) in the middle, P1's weapon slot on its left, P2's weapon slot and the drop slot on its right.
     /// Click an item to take it, click a slot to put it there (swap if occupied); right-click cancels.
     /// The window is only a view + request sender: it reads the server's slots every frame, so the
     /// partner's changes show at once, and a rejected request leaves the item where it was.
@@ -12,7 +12,7 @@ namespace Bonedead
         const int DropTarget = -2;
 
         [SerializeField] LocalInputReader input;
-        [Tooltip("Frame for the shared pockets and the drop slot (Art/UI/butt.png).")]
+        [Tooltip("Frame for the shared cells and the drop slot (Art/UI/butt.png).")]
         [SerializeField] Texture2D pocketFrame;
         [Tooltip("Frame for the Main Hand (weapon) slots (Art/UI/butt1.png).")]
         [SerializeField] Texture2D weaponFrame;
@@ -21,7 +21,7 @@ namespace Bonedead
         [Tooltip("Dark inner window of the frame picture (same units): item icons stay inside it, off the decoration.")]
         [SerializeField] Rect frameWindow = new Rect(0.26f, 0.26f, 0.48f, 0.46f);
         [Tooltip("Slot size in pixels on a 1280x720 screen; scales with the screen.")]
-        [SerializeField] float slotSize = 88f;
+        [SerializeField] float slotSize = 72f;
 
         int selectedSlot = -1;
         uint selectedId;
@@ -81,33 +81,32 @@ namespace Bonedead
             small.fontSize = Mathf.Max(9, Mathf.RoundToInt(13f * k)); // text shrinks with the slots on small screens
             center.fontSize = Mathf.Max(9, Mathf.RoundToInt(15f * k));
             caption = 22f * k;
-            float size = slotSize * k, gap = 4f * k, blockGap = 34f * k;
-            float top = Screen.height * 0.2f;
-            int n = inventory.PocketsPerPlayer;
+            float size = slotSize * k, gap = 6f * k, blockGap = 44f * k;
+            int cols = inventory.GridColumns, cells = inventory.CellCount, rows = (cells + cols - 1) / cols;
+            float gridW = cols * size + (cols - 1) * gap, gridH = rows * size + (rows - 1) * gap;
+            float top = Screen.height * 0.13f, left = (Screen.width - gridW) * 0.5f;
 
-            // P1: [weapon] gap [pocket][pocket]
-            float x = Screen.width * 0.215f;
-            Label(new Rect(x, top - 26f * k, 3 * size, 22f * k), mine == Side.Left ? "P1 - LEFT (you)" : "P1 - LEFT", mine == Side.Left ? Gold : Color.white);
-            SlotAt(inventory, mine, Inventory.LeftWeapon, new Rect(x, top, size, size));
-            x += size + blockGap;
-            for (int i = 0; i < n; i++, x += size + gap) SlotAt(inventory, mine, inventory.Pocket(Side.Left, i), new Rect(x, top, size, size));
+            // Shared grid in the middle, one item per cell.
+            Label(new Rect(left, top - 24f * k, gridW, 22f * k), $"SHARED INVENTORY ({cells})", Color.white);
+            for (int i = 0; i < cells; i++)
+                SlotAt(inventory, mine, Inventory.Cell(i), new Rect(left + i % cols * (size + gap), top + i / cols * (size + gap), size, size));
 
-            // P2: [pocket][pocket] gap [weapon], then the drop slot
-            float right = Screen.width * 0.785f;
-            x = right - (n * size + (n - 1) * gap) - blockGap - size;
-            Label(new Rect(x, top - 26f * k, right - x, 22f * k), mine == Side.Right ? "P2 - RIGHT (you)" : "P2 - RIGHT", mine == Side.Right ? Gold : Color.white);
-            for (int i = 0; i < n; i++, x += size + gap) SlotAt(inventory, mine, inventory.Pocket(Side.Right, i), new Rect(x, top, size, size));
-            x += blockGap - gap;
-            SlotAt(inventory, mine, Inventory.RightWeapon, new Rect(x, top, size, size));
-            DropSlot(inventory, mine, new Rect(right + blockGap * 1.5f, top, size, size));
+            // P1 weapon on the left of the grid, P2 weapon and the drop slot on the right.
+            var w1 = new Rect(left - blockGap - size, top, size, size);
+            var w2 = new Rect(left + gridW + blockGap, top, size, size);
+            Label(new Rect(w1.x - 40, top - 24f * k, size + 80, 22f * k), mine == Side.Left ? "P1 - LEFT (you)" : "P1 - LEFT", mine == Side.Left ? Gold : Color.white);
+            Label(new Rect(w2.x - 40, top - 24f * k, size + 80, 22f * k), mine == Side.Right ? "P2 - RIGHT (you)" : "P2 - RIGHT", mine == Side.Right ? Gold : Color.white);
+            SlotAt(inventory, mine, Inventory.LeftWeapon, w1);
+            SlotAt(inventory, mine, Inventory.RightWeapon, w2);
+            DropSlot(inventory, mine, new Rect(w2.x, top + gridH - size, size, size));
 
             // Middle panel: what is selected, how it works, the server's last answer.
-            var panel = new Rect(Screen.width * 0.31f, top + size + 34f * k, Screen.width * 0.38f, 120f * k);
+            var panel = new Rect(Screen.width * 0.31f, top + gridH + 30f * k, Screen.width * 0.38f, 100f * k);
             Fill(panel, new Color(0f, 0f, 0f, 0.55f));
             var selected = selectedSlot >= 0 ? inventory.SlotItem(selectedSlot) : ItemInstance.None;
             string text = selectedSlot >= 0
                 ? $"Holding: {inventory.Def(selected)?.DisplayName} #{selected.Id} (from {inventory.SlotName(selectedSlot)})\nClick a green slot to put it there (occupied = swap). Right-click: cancel."
-                : "Click an item to take it. All 4 pockets are shared; only YOUR weapon slot can change.\nTab / Esc: close. W/S and turning still work.";
+                : $"Click an item to take it. All {inventory.CellCount} cells are shared; only YOUR weapon slot can change.\nTab / Esc: close. W/S and turning still work.";
             if (Time.unscaledTime - inventory.LastMessageTime < 4f) text += "\n" + inventory.LastMessage;
             GUI.Label(new Rect(panel.x + 8, panel.y + 6, panel.width - 16, panel.height - 12), text, center);
 
@@ -143,7 +142,6 @@ namespace Bonedead
                 Label(new Rect(r.x - 40, r.yMax + 2, r.width + 80, caption), partnersWeapon ? "LOCKED" : "YOUR WEAPON", partnersWeapon ? Invalid : Gold);
                 if (partnersWeapon) Fill(window, Locked);
             }
-            else Label(new Rect(r.x - 10, r.yMax + 2, r.width + 20, caption), "pocket", Color.white);
 
             if (selectedSlot >= 0 && !isSource)
             {
@@ -177,7 +175,7 @@ namespace Bonedead
                 Outline(r, ok ? Valid : Invalid, 3f);
             }
             if (!GUI.Button(r, GUIContent.none, GUIStyle.none) || selectedSlot < 0) return;
-            if (Inventory.IsWeaponSlot(selectedSlot)) return; // weapons go to a pocket first
+            if (Inventory.IsWeaponSlot(selectedSlot)) return; // weapons go to a cell first
             inventory.RequestDrop(selectedSlot, selectedId);
             selectedSlot = -1;
         }

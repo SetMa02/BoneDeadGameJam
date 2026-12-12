@@ -15,6 +15,7 @@ namespace Bonedead
 
         ZombieConfig config;
         bool deathPlayed;
+        float reveal = -1f; // 0 = silhouette, 1 = fully visible; <0 until the first frame
 
         void Awake()
         {
@@ -39,9 +40,20 @@ namespace Bonedead
             bool hurt = now < state.HurtUntil && state.State != ZombieState.Death;
             picture.sprite = PictureFor(state, age, hurt);
             picture.flipX = state.Flipped && (state.State == ZombieState.Windup || state.State == ZombieState.Attack);
-            picture.color = state.State == ZombieState.Death ? Fade(age) : hurt ? config.HurtTint : Color.white;
+            reveal = Reveal(reveal, state.State, Time.deltaTime, config.RevealTime);
+            var shown = Color.Lerp(config.SilhouetteColor, Color.white, reveal);
+            picture.color = state.State == ZombieState.Death ? Fade(age) : hurt ? config.HurtTint * shown : shown;
 
             if (state.State == ZombieState.Death && !deathPlayed) PlayDeath(age);
+        }
+
+        /// Silhouette while Idle (has not noticed the chimera), fully visible from aggro on; eases over `time`.
+        /// A negative `current` (just spawned / joined) snaps straight to the state's look.
+        public static float Reveal(float current, ZombieState state, float dt, float time)
+        {
+            float target = state == ZombieState.Idle ? 0f : 1f;
+            if (current < 0f || time <= 0f) return target;
+            return Mathf.MoveTowards(current, target, dt / time);
         }
 
         Sprite PictureFor(ZombieNetState state, float age, bool hurt)

@@ -21,38 +21,46 @@ namespace Bonedead.Tests
         [SetUp]
         public void SetUp()
         {
-            inv = new Inventory(2);
-            P1a = inv.Pocket(P1, 0); P1b = inv.Pocket(P1, 1);
-            P2a = inv.Pocket(P2, 0); P2b = inv.Pocket(P2, 1);
+            inv = new Inventory(4); // small grid: four shared cells
+            P1a = Inventory.Cell(0); P1b = Inventory.Cell(1);
+            P2a = Inventory.Cell(2); P2b = Inventory.Cell(3);
         }
 
         string Move(Side side, int from, int to) => inv.Move(side, from, to, inv.Slots[from].Id, inv.Slots[to].Id, CanEquip);
 
         [Test]
-        public void LayoutIsTwoWeaponsAndFourPockets()
+        public void LayoutIsTwoWeaponsAndTheGrid()
         {
-            Assert.AreEqual(6, inv.Slots.Length);
-            CollectionAssert.AreEquivalent(new[] { 2, 3, 4, 5 }, new[] { P1a, P1b, P2a, P2b });
+            var grid = new Inventory(4 * 4);
+            Assert.AreEqual(18, grid.Slots.Length);
+            Assert.AreEqual(16, grid.Cells);
+            Assert.AreEqual(2, Inventory.Cell(0));
+            Assert.AreEqual(17, Inventory.Cell(15));
+            for (uint i = 1; i <= 16; i++) Assert.IsNull(grid.TryAdd(new ItemInstance(i, 1)), $"item {i}");
+            Assert.AreEqual("Inventory is full", grid.TryAdd(new ItemInstance(17, 1)), "one item per cell");
+            Assert.AreEqual(16, grid.Count);
         }
 
         [Test]
         public void CopiesOfOneDefinitionAreDistinct()
         {
-            Assert.IsNull(inv.TryAdd(SwordA, P1));
-            Assert.IsNull(inv.TryAdd(SwordB, P1));
+            Assert.IsNull(inv.TryAdd(SwordA));
+            Assert.IsNull(inv.TryAdd(SwordB));
             Assert.AreEqual(2, inv.Count);
-            Assert.AreEqual("Already in inventory", inv.TryAdd(SwordA, P2), "one instance can't be in two places");
+            Assert.AreEqual("Already in inventory", inv.TryAdd(SwordA), "one instance can't be in two places");
         }
 
         [Test]
-        public void PickupPrefersOwnPocketsThenAnyAndStopsWhenFull()
+        public void PickupFillsTheFirstFreeCellAndStopsWhenFull()
         {
-            Assert.IsNull(inv.TryAdd(SwordA, P2));
-            Assert.AreEqual(SwordA, inv.Slots[P2a]);
-            inv.TryAdd(SwordB, P2); inv.TryAdd(ShieldA, P2);
-            Assert.AreEqual(ShieldA, inv.Slots[P1a], "own pockets full: partner's pocket");
-            inv.TryAdd(ShieldB, P2);
-            Assert.AreEqual("Pockets are full", inv.TryAdd(new ItemInstance(5, 1), P1));
+            inv.Slots[P1a] = SwordA;
+            Assert.IsNull(inv.TryAdd(SwordB));
+            Assert.AreEqual(SwordB, inv.Slots[P1b]);
+            inv.Remove(P1a);
+            Assert.IsNull(inv.TryAdd(ShieldA));
+            Assert.AreEqual(ShieldA, inv.Slots[P1a], "a gap is filled first");
+            inv.TryAdd(ShieldB); inv.TryAdd(Potion);
+            Assert.AreEqual("Inventory is full", inv.TryAdd(new ItemInstance(5, 1)));
             Assert.AreEqual(4, inv.Count);
         }
 
@@ -175,11 +183,11 @@ namespace Bonedead.Tests
         public void DropOnlyFromPocketsAndKeepsCountUntilRemove()
         {
             inv.Slots[W1] = SwordA; inv.Slots[P2a] = ShieldA;
-            Assert.AreEqual("Put the weapon in a pocket first", inv.CheckDrop(P1, W1, SwordA.Id));
+            Assert.AreEqual("Put the weapon in the inventory first", inv.CheckDrop(P1, W1, SwordA.Id));
             Assert.IsNull(inv.CheckDrop(P1, P2a, ShieldA.Id), "any pocket");
             Assert.AreEqual(2, inv.Count, "a failed world spawn leaves the item where it was");
             inv.Remove(P2a);
-            Assert.IsNull(inv.TryAdd(ShieldA, P1), "picked up again: same instance, no duplicate");
+            Assert.IsNull(inv.TryAdd(ShieldA), "picked up again: same instance, no duplicate");
             Assert.AreEqual(2, inv.Count);
         }
 

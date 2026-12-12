@@ -35,9 +35,9 @@ namespace Bonedead.Tests
         {
             var brain = new ZombieBrain(config, 1);
             double now = 0;
-            Run(brain, ref now, 1, 13f);
-            Assert.AreEqual(ZombieState.Idle, brain.State, "13 m is beyond DetectionRadius 12");
-            Run(brain, ref now, 2, 11f);
+            Run(brain, ref now, 1, 6f);
+            Assert.AreEqual(ZombieState.Idle, brain.State, "6 m is beyond DetectionRadius 5");
+            Run(brain, ref now, 2, 4.5f);
             Assert.AreEqual(ZombieState.Chase, brain.State);
             Run(brain, ref now, 3, 17f);
             Assert.AreEqual(ZombieState.Chase, brain.State, "keeps chasing until LoseTargetRadius");
@@ -170,6 +170,18 @@ namespace Bonedead.Tests
             Cube(new Vector3(0f, 1.6f, 1f), new Vector3(2f, 2f, 0.2f)).name = "Wall";
             Physics.SyncTransforms();
             StringAssert.StartsWith("blocked by Wall", ZombieAttack.Reach(palm, head, 2.6f, Physics.DefaultRaycastLayers, attacker, target));
+        }
+    
+        [Test]
+        public void SilhouetteUntilAggroThenRevealed()
+        {
+            Assert.AreEqual(0f, ZombieView.Reveal(-1f, ZombieState.Idle, 0.016f, 0.6f), "spawns as a silhouette");
+            Assert.AreEqual(1f, ZombieView.Reveal(-1f, ZombieState.Chase, 0.016f, 0.6f), "joining mid-chase: visible at once");
+            float r = ZombieView.Reveal(0f, ZombieState.Chase, 0.3f, 0.6f);
+            Assert.AreEqual(0.5f, r, 1e-5f, "half way after half RevealTime");
+            r = ZombieView.Reveal(r, ZombieState.Windup, 0.3f, 0.6f);
+            Assert.AreEqual(1f, r, 1e-5f);
+            Assert.AreEqual(0.5f, ZombieView.Reveal(1f, ZombieState.Idle, 0.3f, 0.6f), 1e-5f, "gave up: fades back to a silhouette");
         }
     }
 }
