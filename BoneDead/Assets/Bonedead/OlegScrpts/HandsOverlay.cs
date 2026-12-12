@@ -13,6 +13,9 @@ namespace Bonedead
         [SerializeField] Image leftImage;
         [SerializeField] Image rightImage;
         [SerializeField] HandInputReader input;
+        [Tooltip("Child images of the hands showing the equipped item (sprites come from the ItemDefinition).")]
+        [SerializeField] Image leftItemImage;
+        [SerializeField] Image rightItemImage;
 
         [Header("Left hand (bottom-left corner, P1)")]
         public Sprite LeftHandSprite;
@@ -29,6 +32,12 @@ namespace Bonedead
         [Tooltip("Rest position. X: distance from the right screen edge (positive = toward center). Y: up from the bottom edge (negative = lower).")]
         public Vector2 RightOffset = new Vector2(80f, -40f);
         public float RightRotation;
+
+        [Header("Equipped item (over each hand)")]
+        [Tooltip("Height of the item picture in reference pixels. Width follows the image aspect.")]
+        [Min(1f)] public float ItemHeight = 420f;
+        [Tooltip("Item position relative to the top-center of the hand image (X toward the screen center; mirrored for the right hand).")]
+        public Vector2 ItemOffset = new Vector2(110f, -300f);
 
         HandsNetwork boundHands;
         PoseInterpolator leftSamples, rightSamples;
@@ -53,6 +62,38 @@ namespace Bonedead
             double renderTime = hands.NetworkManager.ServerTime.Time - input.Config.InterpolationDelay;
             Draw(Side.Left, leftImage, LeftOffset, LeftRotation, leftSamples, renderTime);
             Draw(Side.Right, rightImage, RightOffset, RightRotation, rightSamples, renderTime);
+            DrawItem(Side.Left, leftItemImage);
+            DrawItem(Side.Right, rightItemImage);
+        }
+
+        // Shows the item confirmed by the server in that hand (empty hand: no item picture) and
+        // a simple pose for what the hand does: wind up, strike, recover, block.
+        void DrawItem(Side side, Image image)
+        {
+            var inventory = InventoryNetwork.Instance;
+            var def = inventory != null ? inventory.HandDef(side) : null;
+            var sprite = def != null ? def.HandSprite(side) : null;
+            image.enabled = sprite != null;
+            if (sprite == null) return;
+            if (image.sprite != sprite)
+            {
+                image.sprite = sprite;
+                image.rectTransform.sizeDelta = new Vector2(ItemHeight * sprite.rect.width / sprite.rect.height, ItemHeight);
+            }
+
+            float mirror = side == Side.Left ? 1f : -1f;
+            float angle = 0f, scale = 1f;
+            switch (inventory.ActionOf(side))
+            {
+                case HandAction.Windup: angle = 25f; break;
+                case HandAction.Strike: angle = -60f; scale = 1.1f; break;
+                case HandAction.Recovery: angle = -20f; break;
+                case HandAction.Block: scale = 1.35f; break;
+            }
+            var rect = image.rectTransform;
+            rect.anchoredPosition = new Vector2(ItemOffset.x * mirror, ItemOffset.y);
+            rect.localEulerAngles = new Vector3(0f, 0f, angle * mirror);
+            rect.localScale = Vector3.one * scale;
         }
 
         void Bind(HandsNetwork hands)
@@ -125,6 +166,16 @@ namespace Bonedead
         {
             Place(leftImage, LeftHandSprite, LeftHeight, LeftOffset, LeftRotation, isLeft: true);
             Place(rightImage, RightHandSprite, RightHeight, RightOffset, RightRotation, isLeft: false);
+            foreach (var item in new[] { leftItemImage, rightItemImage })
+            {
+                if (item == null) continue;
+                item.preserveAspect = true;
+                item.raycastTarget = false;
+                item.enabled = false; // shown once the server says the hand holds something
+                var rect = item.rectTransform;
+                rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
+                rect.pivot = new Vector2(0.5f, 0f);
+            }
         }
 
         static void Place(Image image, Sprite sprite, float height, Vector2 offset, float rotation, bool isLeft)

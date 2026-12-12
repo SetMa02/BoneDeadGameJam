@@ -12,8 +12,14 @@ namespace Bonedead
 
         HandsNetwork boundHands;
         HandPoseSender sender;
-        bool demo;
+        bool demo, autoUse;
         float demoTime;
+        // Item use of the local hand: the sword gesture in progress and the shield hold last sent.
+        bool gesturing;
+        float gestureTravel;
+        bool sentBlock;
+        uint usedItemId;
+        long lastAutoSecond;
 
         /// Pose of the local hand as the local player drives it (drawn without waiting for the server).
         public Vector2 LocalPose { get; private set; }
@@ -26,6 +32,8 @@ namespace Bonedead
             sender = new HandPoseSender(config);
             // Test aid: "-handDemo" moves the local hand by itself so sync can be checked without a mouse.
             demo = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-handDemo") >= 0;
+            // Test aid: "-autoUse" swings an equipped sword every 2 server seconds / keeps a shield raised.
+            autoUse = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-autoUse") >= 0;
         }
 
         void Update()
@@ -38,19 +46,74 @@ namespace Bonedead
                 sender.Reset();
                 LocalPose = Vector2.zero;
                 demoTime = 0f;
+                gesturing = sentBlock = false;
+                usedItemId = 0;
             }
             if (hands == null || !hands.IsSpawned) { Driving = false; return; }
 
             var body = SharedBody.Instance;
             bool sessionActive = body != null && body.Hud.Value.SessionActive;
-            Driving = sessionActive && (demo || (Application.isFocused && !movementInput.CursorReleased && Mouse.current != null));
+            Driving = sessionActive && (demo || (movementInput.HasControl && Mouse.current != null));
 
-            LocalPose = Driving ? NextPose() : Vector2.zero; // focus loss / Esc / menu: back to rest
+            Vector2 before = LocalPose;
+            LocalPose = Driving ? NextPose() : Vector2.zero; // focus loss / Esc / inventory: back to rest
             if (!sessionActive) return; // server ignores poses until both players are in
 
             var side = SessionController.Instance.LocalSide;
+            UseItem(side, (LocalPose - before).magnitude);
             if (sender.ShouldSend(LocalPose, Time.realtimeSinceStartupAsDouble, hands.StateOf(side).Seq, out int seq))
                 hands.SubmitPose(LocalPose, seq);
+        }
+
+        // The equipped item decides what LMB does. The hand's input is rebuilt whenever its item changes,
+        // and dropped (gesture cancelled, shield lowered) whenever the player loses control.
+        void UseItem(Side side, float travel)
+        {
+            var inventory = InventoryNetwork.Instance;
+            if (inventory == null) return;
+            var item = inventory.HandItem(side);
+            var def = inventory.Def(item);
+            if (item.Id != usedItemId)
+            {
+                usedItemId = item.Id;
+                gesturing = false;
+                SendBlock(inventory, false);
+            }
+
+            if (autoUse && def != null)
+            {
+                if (def.Kind == ItemKind.Shield) SendBlock(inventory, true);
+                long second = (long)System.Math.Floor(SharedBody.Instance.ServerNow);
+                if (def.Kind == ItemKind.Sword && second % 2 == 0 && second != lastAutoSecond) { lastAutoSecond = second; inventory.RequestAttack(); }
+                return;
+            }
+
+            bool lmb = Driving && !demo && Mouse.current.leftButton.isPressed;
+            if (def == null || !Driving)
+            {
+                gesturing = false;
+                SendBlock(inventory, false);
+                return;
+            }
+            if (def.Kind == ItemKind.Shield) SendBlock(inventory, lmb);
+            else if (def.Kind == ItemKind.Sword)
+            {
+                // Gesture: press LMB, swing the hand, release. Enough travel = one attack.
+                if (lmb && !gesturing) { gesturing = true; gestureTravel = 0f; }
+                if (gesturing && lmb) gestureTravel += travel;
+                if (gesturing && !lmb)
+                {
+                    gesturing = false;
+                    if (gestureTravel >= def.Behaviour.GestureTravel) inventory.RequestAttack();
+                }
+            }
+        }
+
+        void SendBlock(InventoryNetwork inventory, bool held)
+        {
+            if (held == sentBlock) return;
+            sentBlock = held;
+            inventory.SetBlockHeld(held);
         }
 
         Vector2 NextPose()

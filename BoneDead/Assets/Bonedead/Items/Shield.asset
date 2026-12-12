@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 37870f17ae4f18a44b0e5274e15376c1, type: 3}
+  m_Name: Shield
+  m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.ItemDefinition
+  Id: 2
+  DisplayName: Shield
+  Kind: 2
+  Icon: {fileID: 21300000, guid: b2e68a59b8fe20c48b350eb481c22ce0, type: 3}
+  LeftHandSprite: {fileID: 21300000, guid: 0686e85d737d210479d98b51637668c0, type: 3}
+  RightHandSprite: {fileID: 21300000, guid: 4bfb00dcd85bbc640a26f665b62ca8ed, type: 3}
+  Behaviour: {fileID: 11400000, guid: ea77cf6ee8a4b7d489ad86103577e6d3, type: 2}
