@@ -1,0 +1,226 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e5ecd3f835dbbc04bb3a80540ffa83a8, type: 3}
+  m_Name: FeelConfig
+  m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.FeelConfig
+  MaxShakeAngle: 2.5
+  MaxShakeOffset: 0.04
+  ShakeFrequency: 18
+  TraumaDecay: 1.6
+  HandsShakePixels: 22
+  SwordHitTrauma: 0.3
+  ShieldBlockTrauma: 0.5
+  PlayerHurtTrauma: 0.55
+  BarrierHitTrauma: 0.25
+  FireballBurstTrauma: 0.55
+  FireballShakeRange: 10
+  FootstepTrauma: 0.06
+  StepLift: 0.03
+  StepRoll: 1.4
+  FootfallDrop: 0.07
+  FootfallPitch: 1.8
+  KickStiffness: 90
+  KickDamping: 13
+  HandsDropPixelsPerMeter: 500
+  TrailLifetime: 0.16
+  TrailColor: {r: 1, g: 1, b: 1, a: 0.75}
+  TrailInner: 0.45
+  ShieldSparkCount: 40
+  ShieldSparkColor: {r: 1, g: 0.8, b: 0.35, a: 1}
+  SwordSparkCount: 16
+  SwordSparkColor: {r: 1, g: 0.95, b: 0.8, a: 1}
+  SparkSpeed: 1100
+  SparkLifetime: 0.45
+  SparkSize: 10
+  SparkGravity: 2500
+  Sounds:
+  - Cue: 0
+    Clips:
+    - {fileID: 8300000, guid: 8f79d9f88da8e994884417c0bb984c1b, type: 3}
+    - {fileID: 8300000, guid: 0177105406449ac4fa81cbb0ffd635c1, type: 3}
+    - {fileID: 8300000, guid: a8a83cfff1b187a408be538680c501de, type: 3}
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 0
+  - Cue: 1
+    Clips:
+    - {fileID: 8300000, guid: 5abef4d77715a4d49854abd50f14aeea, type: 3}
+    - {fileID: 8300000, guid: 66ee570f0dace3143b67b6b6a5181c4f, type: 3}
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 1
+  - Cue: 2
+    Clips:
+    - {fileID: 8300000, guid: 982a9c48d7e9a7e4fa083259aa029a20, type: 3}
+    - {fileID: 8300000, guid: fc2594cf1d31ab141b08a68fe6fdc682, type: 3}
+    - {fileID: 8300000, guid: d1bc62b4bd2eccf4291676607cd8af1d, type: 3}
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 0
+  - Cue: 3
+    Clips:
+    - {fileID: 8300000, guid: d2cda573a03a8ae489236c49706020a7, type: 3}
+    - {fileID: 8300000, guid: 4f5c19ddc716f554589a921d961ed561, type: 3}
+    - {fileID: 8300000, guid: c97e10a435730b34bb2fee691f4fd32d, type: 3}
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 0
+  - Cue: 4
+    Clips:
+    - {fileID: 8300000, guid: 982a9c48d7e9a7e4fa083259aa029a20, type: 3}
+    - {fileID: 8300000, guid: fc2594cf1d31ab141b08a68fe6fdc682, type: 3}
+    - {fileID: 8300000, guid: d1bc62b4bd2eccf4291676607cd8af1d, type: 3}
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 1
+  - Cue: 5
+    Clips: []
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 0
+  - Cue: 6
+    Clips: []
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 0
+  - Cue: 7
+    Clips: []
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 0
+  - Cue: 8
+    Clips:
+    - {fileID: 8300000, guid: 5f1ad03dc8e70084a91311517cfbee31, type: 3}
+    - {fileID: 8300000, guid: 53d8973b9aebcee4cad73872f42e6004, type: 3}
+    - {fileID: 8300000, guid: 4186642156c789b4c8062e4a5b002272, type: 3}
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 1
+  - Cue: 9
+    Clips:
+    - {fileID: 8300000, guid: abd6c6e86fe77ad4d82fd941ba1f1a78, type: 3}
+    - {fileID: 8300000, guid: 6724be975cb20a84e870f5317c6af58f, type: 3}
+    - {fileID: 8300000, guid: 4662efd2973234d4d9487053b341ee69, type: 3}
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 1
+  - Cue: 10
+    Clips:
+    - {fileID: 8300000, guid: 215341986fd7b6348897705e1dca2d43, type: 3}
+    - {fileID: 8300000, guid: 2d021b22e7dfd074cb5db2936b729895, type: 3}
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 0
+  - Cue: 11
+    Clips: []
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 0
+  - Cue: 12
+    Clips:
+    - {fileID: 8300000, guid: 5f1ad03dc8e70084a91311517cfbee31, type: 3}
+    - {fileID: 8300000, guid: 53d8973b9aebcee4cad73872f42e6004, type: 3}
+    - {fileID: 8300000, guid: 4186642156c789b4c8062e4a5b002272, type: 3}
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 0
+  - Cue: 13
+    Clips:
+    - {fileID: 8300000, guid: 43c337f32bcbcad419baee10a6a0e2df, type: 3}
+    - {fileID: 8300000, guid: 9f785db30a51cb1418be3b3f700c6c18, type: 3}
+    - {fileID: 8300000, guid: 03aa12e1d7d72124f97ded8eaa0111ab, type: 3}
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 0
+  - Cue: 14
+    Clips:
+    - {fileID: 8300000, guid: aa0cf972aa83653479b045052b0c315c, type: 3}
+    - {fileID: 8300000, guid: 9478ebe2b8c7f1a4eade805f5effb489, type: 3}
+    - {fileID: 8300000, guid: 61524b156517cda41b97a7ea787dda00, type: 3}
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 0
+  - Cue: 15
+    Clips:
+    - {fileID: 8300000, guid: 0f80b0cf96f65b047adbc87c866933c1, type: 3}
+    - {fileID: 8300000, guid: 3680c01997e8b9041a5931dd7f104dcf, type: 3}
+    - {fileID: 8300000, guid: 1b808a68d4939cb4c8cfe312349da18a, type: 3}
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 0
+  - Cue: 16
+    Clips:
+    - {fileID: 8300000, guid: 28273f6c2a5860c4388cf3e8e854cadd, type: 3}
+    - {fileID: 8300000, guid: 5ff9b6888391f4b4996a9f68f0e255ab, type: 3}
+    - {fileID: 8300000, guid: ed822a45899ff5a44acd6028d1129b9a, type: 3}
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 1
+  - Cue: 17
+    Clips:
+    - {fileID: 8300000, guid: 5740df4bac642f042af8a95c292c955d, type: 3}
+    - {fileID: 8300000, guid: 9cfd3a8d2999eed459c8758adaa07bee, type: 3}
+    - {fileID: 8300000, guid: 2173f01016c8f724aaf278e322faf535, type: 3}
+    Volume: 1
+    PitchJitter: 0.08
+    AtListener: 1
+  HealthDamageCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0.5
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 0.25
+      value: 0.6
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 0.5
+      value: 0.85
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 0.75
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4

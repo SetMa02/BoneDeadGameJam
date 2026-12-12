@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Bonedead
 {
-    public enum ItemKind : byte { Sword = 1, Shield = 2, Spellbook = 3 }
+    public enum ItemKind : byte { Sword = 1, Shield = 2, Spellbook = 3, HealthPotion = 4, ManaPotion = 5 }
 
     /// Shared, read-only description of a kind of item (e.g. "Sword"). Never stores who holds it:
     /// runtime state lives in ItemInstance values on the server. Assets: Assets/Bonedead/Items.
@@ -23,11 +23,15 @@ namespace Bonedead
         public Sprite RightHandSprite;
         [Tooltip("Timings of what the hand does with this item.")]
         public ItemBehaviourConfig Behaviour;
+        [Tooltip("Size of the in-hand picture relative to HandsOverlay.ItemHeight (a potion is smaller than a shield).")]
+        public float HandScale = 1f;
 
         public Sprite HandSprite(Side side) => side == Side.Left ? LeftHandSprite : RightHandSprite;
 
         /// May go into a weapon slot (both hands use the same rule).
-        public bool Equippable => Kind == ItemKind.Sword || Kind == ItemKind.Shield || Kind == ItemKind.Spellbook;
+        public bool Equippable => Kind == ItemKind.Sword || Kind == ItemKind.Shield || Kind == ItemKind.Spellbook || IsPotion;
+        /// Put into a hand, a potion is drunk by itself (see InventoryNetwork.AutoDrink) and is gone.
+        public bool IsPotion => Kind == ItemKind.HealthPotion || Kind == ItemKind.ManaPotion;
     }
 
     /// One concrete item (this particular sword). Id is unique per session; Def says what it is.

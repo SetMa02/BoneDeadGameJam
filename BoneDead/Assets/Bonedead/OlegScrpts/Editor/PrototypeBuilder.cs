@@ -72,10 +72,12 @@ namespace Bonedead.EditorTools
             if (newShield) { shieldBehaviour.RecoveryTime = 0.25f; EditorUtility.SetDirty(shieldBehaviour); }
             var shield = Definition("Shield", 2, ItemKind.Shield, shieldBehaviour, DrawShield);
             var book = Definition("Spellbook", 3, ItemKind.Spellbook, CreateSpellbookBehaviour(), DrawBook);
+            var healthPotion = Potion("HealthPotion", 4, ItemKind.HealthPotion, 50f, new Color(0.8f, 0.1f, 0.12f));
+            var manaPotion = Potion("ManaPotion", 5, ItemKind.ManaPotion, 60f, new Color(0.15f, 0.35f, 0.95f));
 
             var inventory = LoadOrCreate<InventoryConfig>(InventoryConfigPath);
             var items = new System.Collections.Generic.List<ItemDefinition>(inventory.Items ?? new ItemDefinition[0]);
-            foreach (var def in new[] { sword, shield, book })
+            foreach (var def in new[] { sword, shield, book, healthPotion, manaPotion })
                 if (!items.Contains(def)) items.Add(def); // new kinds join an existing list, edits are kept
             if (items.Count != (inventory.Items?.Length ?? 0))
             {
@@ -83,6 +85,31 @@ namespace Bonedead.EditorTools
                 EditorUtility.SetDirty(inventory);
             }
             return inventory;
+        }
+
+        /// A potion item: drunk by itself once put in a hand. Values only on first creation.
+        static ItemDefinition Potion(string name, ushort id, ItemKind kind, float restore, Color liquid)
+        {
+            var behaviour = LoadOrCreate<ItemBehaviourConfig>($"{ItemsFolder}/{name}Behaviour.asset", out bool created);
+            if (created)
+            {
+                behaviour.RestoreAmount = restore;
+                behaviour.DrinkTime = 0.9f;
+                behaviour.StrikeTime = 0.1f;
+                behaviour.RecoveryTime = 0.2f;
+                EditorUtility.SetDirty(behaviour);
+            }
+            bool fresh = !File.Exists($"{ItemsFolder}/{name}.asset");
+            var def = Definition(name, id, kind, behaviour, (u, v, m) =>
+            {
+                float d = new Vector2(u - 0.5f, v - 0.4f).magnitude;
+                if (d < 0.3f) return v < 0.45f ? liquid : new Color(0.85f, 0.88f, 0.9f, 0.8f);
+                if (Mathf.Abs(u - 0.5f) < 0.08f && v >= 0.6f && v < 0.85f) return new Color(0.85f, 0.88f, 0.9f, 0.8f);
+                if (Mathf.Abs(u - 0.5f) < 0.09f && v >= 0.85f && v < 0.95f) return new Color(0.5f, 0.3f, 0.15f);
+                return Color.clear;
+            });
+            if (fresh) { def.HandScale = 0.55f; EditorUtility.SetDirty(def); }
+            return def;
         }
 
         /// The book's three spells (GDD: Fireball, Arcane Barrier, Heal). Values only on first creation.
@@ -209,6 +236,13 @@ namespace Bonedead.EditorTools
             if (def.Icon == null) def.Icon = PlaceholderSprite($"{name}_Icon", w / 2, h / 2, (u, v) => draw(u, v, false));
             if (def.LeftHandSprite == null) def.LeftHandSprite = PlaceholderSprite($"{name}_LeftHand", w, h, (u, v) => draw(u, v, false));
             if (def.RightHandSprite == null) def.RightHandSprite = PlaceholderSprite($"{name}_RightHand", w, h, (u, v) => draw(1f - u, v, true));
+            // Real art (Art/Items/<name>_Art.png, mirrored copy for the right hand) replaces the placeholders.
+            string art = $"{ItemArtFolder}/{name}_Art.png", mirror = $"{ItemArtFolder}/{name}_Art_Mirror.png";
+            if (File.Exists(art))
+            {
+                def.Icon = def.LeftHandSprite = ImportArt(art);
+                def.RightHandSprite = File.Exists(mirror) ? ImportArt(mirror) : def.LeftHandSprite;
+            }
             EditorUtility.SetDirty(def);
             return def;
         }
@@ -330,6 +364,7 @@ namespace Bonedead.EditorTools
             var body = go.AddComponent<SharedBody>();
             go.AddComponent<HandsNetwork>();
             go.AddComponent<ChimeraHealth>();
+            SetRefs(go.AddComponent<FeelNetwork>(), ("config", CreateFeelConfig()));
             SetRefs(go.AddComponent<InventoryNetwork>(), ("config", inventoryConfig), ("worldItemPrefab", worldItemPrefab), ("dropOrigin", dropOrigin),
                 ("fireballPrefab", fireballPrefab));
             var so = new SerializedObject(body);
@@ -618,6 +653,23 @@ namespace Bonedead.EditorTools
             return AssetDatabase.LoadAssetAtPath<Sprite>(path);
         }
 
+        /// Hand-drawn item art: big source, shown small (slot icon, hand), so mipmapped and capped at 1024.
+        static Sprite ImportArt(string path)
+        {
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            if (importer.textureType != TextureImporterType.Sprite || importer.spriteImportMode != SpriteImportMode.Single ||
+                !importer.alphaIsTransparency || !importer.mipmapEnabled || importer.maxTextureSize != 1024)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.alphaIsTransparency = true;
+                importer.mipmapEnabled = true;
+                importer.maxTextureSize = 1024;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
         /// World sprite with a fixed scale and pivot, so every frame of a set stands on the same spot.
         static Sprite ImportSprite(string path, float pixelsPerUnit, Vector2 pivot)
         {
@@ -664,6 +716,8 @@ namespace Bonedead.EditorTools
             var sword = AssetDatabase.LoadAssetAtPath<ItemDefinition>($"{ItemsFolder}/Sword.asset");
             var shield = AssetDatabase.LoadAssetAtPath<ItemDefinition>($"{ItemsFolder}/Shield.asset");
             var book = AssetDatabase.LoadAssetAtPath<ItemDefinition>($"{ItemsFolder}/Spellbook.asset");
+            var healthPotion = AssetDatabase.LoadAssetAtPath<ItemDefinition>($"{ItemsFolder}/HealthPotion.asset");
+            var manaPotion = AssetDatabase.LoadAssetAtPath<ItemDefinition>($"{ItemsFolder}/ManaPotion.asset");
             var root = new GameObject("Items").transform;
             void Put(ItemDefinition def, float x, float z)
             {
@@ -674,6 +728,8 @@ namespace Bonedead.EditorTools
             }
             Put(sword, 0f, -0.7f); Put(shield, 0f, 0f);           // in view at spawn
             Put(book, 0.5f, -0.4f);                               // in view too, picked up third
+            Put(healthPotion, -1.4f, -1.6f); Put(manaPotion, 1.4f, -1.6f); // beside the spawn: turn to pick them up
+            Put(healthPotion, 0f, 6f); Put(manaPotion, 0.6f, 8f);          // on the way to the corridor
             Put(sword, 3f, -3f); Put(shield, -3f, -3f);          // start room corners
             Put(sword, -3f, 3f); Put(shield, 3f, 3f);
             Put(sword, 0f, 10f); Put(shield, 0f, 14f);           // corridor
@@ -758,6 +814,65 @@ namespace Bonedead.EditorTools
             PlayerSettings.defaultScreenHeight = 720;
             PlayerSettings.resizableWindow = true;
             PlayerSettings.forceSingleInstance = false;
+        }
+
+        /// Game feel values; on creation one empty sound slot per cue, ready for clips.
+        static FeelConfig CreateFeelConfig()
+        {
+            var feel = LoadOrCreate<FeelConfig>("Assets/Bonedead/FeelConfig.asset");
+            // One slot per cue (new cues are appended), and empty slots get the clips named for them in Audio/SFX.
+            var sounds = new System.Collections.Generic.List<SfxEntry>(feel.Sounds ?? new SfxEntry[0]);
+            foreach (FeelCue cue in System.Enum.GetValues(typeof(FeelCue)))
+            {
+                var entry = sounds.Find(e => e.Cue == cue);
+                if (entry == null)
+                {
+                    entry = new SfxEntry { Cue = cue };
+                    entry.AtListener = cue == FeelCue.ComboKey || cue == FeelCue.ComboFail || cue == FeelCue.ComboDone ||
+                                       cue == FeelCue.SwordSwing || cue == FeelCue.PlayerHurt || cue == FeelCue.PotionDrink || cue == FeelCue.Pickup;
+                    sounds.Add(entry);
+                }
+                if (entry.Clips == null || entry.Clips.Length == 0) entry.Clips = SfxFor(cue);
+            }
+            feel.Sounds = sounds.ToArray();
+            EditorUtility.SetDirty(feel);
+            return feel;
+        }
+
+        const string SfxFolder = "Assets/Bonedead/Audio/SFX";
+
+        // Which files (by name start) a cue plays; one of them at random each time.
+        static AudioClip[] SfxFor(FeelCue cue)
+        {
+            string prefix = cue switch
+            {
+                FeelCue.Footstep => "Footstep",
+                FeelCue.SwordSwing => "sword_swing",
+                FeelCue.SwordHit => "punch",
+                FeelCue.PlayerHurt => "punch",
+                FeelCue.ShieldBlock => "sword_hit_shield",
+                FeelCue.FireballCast => "fireball",
+                FeelCue.HealCast => "heal",
+                FeelCue.BarrierCast => "ice_spell",
+                FeelCue.PotionDrink => "potion_drink",
+                FeelCue.ComboKey => "click_soft",
+                FeelCue.Pickup => "click_soft",
+                FeelCue.ComboFail => "error",
+                FeelCue.ComboDone => "confirm",
+                FeelCue.ZombieWindup => "",  // growls: matched below
+                _ => null,
+            };
+            if (prefix == null || !Directory.Exists(SfxFolder)) return new AudioClip[0];
+            var clips = new System.Collections.Generic.List<AudioClip>();
+            foreach (var file in Directory.GetFiles(SfxFolder))
+            {
+                string name = Path.GetFileName(file);
+                if (name.EndsWith(".meta")) continue;
+                bool match = prefix.Length > 0 ? name.StartsWith(prefix, System.StringComparison.OrdinalIgnoreCase) : name.Contains("zombie-growl");
+                var clip = match ? AssetDatabase.LoadAssetAtPath<AudioClip>($"{SfxFolder}/{name}") : null;
+                if (clip != null) clips.Add(clip);
+            }
+            return clips.ToArray();
         }
 
         static T LoadOrCreate<T>(string path) where T : ScriptableObject => LoadOrCreate<T>(path, out _);

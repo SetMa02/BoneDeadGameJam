@@ -128,5 +128,21 @@ namespace Bonedead.Tests
             var turned = Quaternion.Euler(0f, 90f, 0f);
             Assert.IsTrue(ShieldGuard.Blocks(head, turned, new Vector3(2f, 0f, 0f), new Vector2(0.5f, 0.5f), 0.15f, 75f, 16f / 9f));
         }
+    
+        [Test]
+        public void FeelSpringSettlesAndShakeScalesWithTrauma()
+        {
+            var feel = ScriptableObject.CreateInstance<FeelConfig>();
+            float x = 0f, v = -GameFeel.Impulse(0.07f, feel.KickStiffness), low = 0f;
+            for (int i = 0; i < 120; i++) { GameFeel.Spring(ref x, ref v, feel.KickStiffness, feel.KickDamping, 1f / 60f); low = Mathf.Min(low, x); }
+            Assert.That(low, Is.InRange(-0.09f, -0.05f), "footfall drops about FootfallDrop");
+            Assert.AreEqual(0f, x, 0.005f, "and comes back within 2 s");
+            GameFeel.Shake(0f, 1.3f, feel, out var calm, out _);
+            Assert.AreEqual(Vector3.zero, calm);
+            GameFeel.Shake(1f, 1.3f, feel, out var full, out _);
+            Assert.That(full.magnitude, Is.GreaterThan(0f).And.LessThanOrEqualTo(feel.MaxShakeAngle * 1.8f));
+            Assert.Less(feel.HealthDamageCurve.Evaluate(0.1f), feel.HealthDamageCurve.Evaluate(1f), "low HP hits weaker");
+            Object.DestroyImmediate(feel);
+        }
     }
 }

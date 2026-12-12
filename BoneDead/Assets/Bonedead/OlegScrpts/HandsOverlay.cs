@@ -46,6 +46,10 @@ namespace Bonedead
 
         HandsNetwork boundHands;
         PoseInterpolator leftSamples, rightSamples;
+        HandFx fx;
+        // The item picture eases toward its pose (a strike sweeps instead of snapping); last action seen per hand.
+        struct ItemMotion { public float Angle, Scale; public HandAction Action; public Sprite Sprite; }
+        ItemMotion leftMotion, rightMotion;
 
         void Awake()
         {
@@ -54,6 +58,14 @@ namespace Bonedead
             leftSamples = new PoseInterpolator(holdGap);
             rightSamples = new PoseInterpolator(holdGap);
             ApplyLayout();
+            fx = new GameObject("HandFx", typeof(RectTransform)).AddComponent<HandFx>();
+            fx.raycastTarget = false;
+            var fxRect = fx.rectTransform;
+            fxRect.SetParent(handsRoot.transform, false);
+            fxRect.anchorMin = Vector2.zero;
+            fxRect.anchorMax = Vector2.one;
+            fxRect.offsetMin = fxRect.offsetMax = Vector2.zero;
+            fxRect.SetAsLastSibling(); // over hands and items
             handsRoot.SetActive(false); // hidden in the connection menu
         }
 
@@ -65,16 +77,28 @@ namespace Bonedead
             Bind(hands);
             if (!inSession) return;
 
+            var rig = SharedCameraRig.Instance;
+            ((RectTransform)handsRoot.transform).anchoredPosition = rig != null ? rig.HandsOffset : Vector2.zero;
             double renderTime = hands.NetworkManager.ServerTime.Time - input.Config.InterpolationDelay;
             Draw(Side.Left, leftImage, LeftOffset, LeftRotation, leftSamples, renderTime);
             Draw(Side.Right, rightImage, RightOffset, RightRotation, rightSamples, renderTime);
-            DrawItem(Side.Left, leftItemImage);
-            DrawItem(Side.Right, rightItemImage);
+            DrawItem(Side.Left, leftItemImage, ref leftMotion);
+            DrawItem(Side.Right, rightItemImage, ref rightMotion);
+        }
+
+        /// A burst of sparks at a hand's item: its blade tip (sword hit) or its centre (shield block).
+        public void Sparks(Side side, bool atTip, int count, Color color)
+        {
+            var image = side == Side.Left ? leftItemImage : side == Side.Right ? rightItemImage : null;
+            if (image == null || !image.enabled || fx == null) return;
+            var r = image.rectTransform.rect;
+            Vector2 local = atTip ? new Vector2(r.center.x, r.yMax) : r.center;
+            fx.Burst(fx.rectTransform.InverseTransformPoint(image.rectTransform.TransformPoint(local)), count, color);
         }
 
         // Shows the item confirmed by the server in that hand (empty hand: no item picture) and
         // a simple pose for what the hand does: wind up, strike, recover, block.
-        void DrawItem(Side side, Image image)
+        void DrawItem(Side side, Image image, ref ItemMotion motion)
         {
             var inventory = InventoryNetwork.Instance;
             var def = inventory != null ? inventory.HandDef(side) : null;
@@ -84,12 +108,22 @@ namespace Bonedead
             if (image.sprite != sprite)
             {
                 image.sprite = sprite;
-                image.rectTransform.sizeDelta = new Vector2(ItemHeight * sprite.rect.width / sprite.rect.height, ItemHeight);
+                float itemHeight = ItemHeight * def.HandScale;
+                image.rectTransform.sizeDelta = new Vector2(itemHeight * sprite.rect.width / sprite.rect.height, itemHeight);
             }
 
             float mirror = side == Side.Left ? 1f : -1f;
             var action = inventory.ActionOf(side);
             ItemPose(action, inventory.SwingPowerOf(side), def.Kind, out float angle, out float scale);
+            if (motion.Sprite != sprite) motion = new ItemMotion { Angle = angle, Scale = scale, Action = action, Sprite = sprite };
+            if (motion.Action != action && action == HandAction.Strike && def.Kind == ItemKind.Sword)
+                GameFeel.Play(FeelCue.SwordSwing, SharedBody.Instance.Head.position, side, inventory.SwingPowerOf(side));
+            motion.Action = action;
+            float ease = 1f - Mathf.Exp(-(action == HandAction.Strike ? 30f : 14f) * Time.deltaTime);
+            motion.Angle = Mathf.Lerp(motion.Angle, angle, ease);
+            motion.Scale = Mathf.Lerp(motion.Scale, scale, ease);
+            angle = motion.Angle;
+            scale = motion.Scale;
             // A book glows in its spell's colour while casting / channelling.
             var spell = def.Kind == ItemKind.Spellbook && (action == HandAction.Windup || action == HandAction.Strike) ? inventory.SelectedSpell(side) : null;
             image.color = spell != null ? Color.Lerp(Color.white, spell.Color, 0.6f + 0.4f * Mathf.Sin(Time.time * 12f)) : Color.white;
@@ -97,6 +131,14 @@ namespace Bonedead
             rect.anchoredPosition = new Vector2(ItemOffset.x * mirror, ItemOffset.y);
             rect.localEulerAngles = new Vector3(0f, 0f, angle * mirror);
             rect.localScale = Vector3.one * scale;
+
+            // Swing trail: only while the sword strikes; the ribbon spans the outer part of the blade.
+            if (def.Kind == ItemKind.Sword && action == HandAction.Strike)
+            {
+                var r = rect.rect;
+                Vector2 tip = new Vector2(r.center.x, r.yMax), inner = new Vector2(r.center.x, Mathf.Lerp(r.yMin, r.yMax, GameFeel.Config.TrailInner));
+                fx.AddTrail(side, fx.rectTransform.InverseTransformPoint(rect.TransformPoint(tip)), fx.rectTransform.InverseTransformPoint(rect.TransformPoint(inner)));
+            }
         }
 
         // A harder swing winds up further and strikes through further. A book is raised, not swung.
@@ -104,6 +146,11 @@ namespace Bonedead
         {
             float swing = Mathf.Lerp(0.6f, 1.3f, power);
             angle = 0f; scale = 1f;
+            if (kind == ItemKind.HealthPotion || kind == ItemKind.ManaPotion)
+            {
+                if (action == HandAction.Windup || action == HandAction.Strike) { angle = 55f; scale = 1.2f; } // tipped up to drink
+                return;
+            }
             if (kind == ItemKind.Spellbook)
             {
                 if (action == HandAction.Windup) { angle = 8f; scale = 1.15f; }
@@ -141,7 +188,7 @@ namespace Bonedead
             float handAngle = (isLeft ? LeftRotation : RightRotation) - pose.x * input.Config.MaxTilt;
 
             ItemPose(action, 0f, inventory.HandDef(side).Kind, out float itemAngle, out float scale);
-            float itemH = ItemHeight * scale, itemW = itemH * sprite.rect.width / sprite.rect.height;
+            float itemH = ItemHeight * inventory.HandDef(side).HandScale * scale, itemW = itemH * sprite.rect.width / sprite.rect.height;
             Vector2 itemPivot = new Vector2(hand.x * 0.5f * mirror, hand.y) + new Vector2(ItemOffset.x * mirror, ItemOffset.y);
             Vector2 centre = itemPivot + Rotate(new Vector2(0f, itemH * 0.5f), itemAngle * mirror);
             Vector2 onCanvas = pivot + Rotate(centre, handAngle);

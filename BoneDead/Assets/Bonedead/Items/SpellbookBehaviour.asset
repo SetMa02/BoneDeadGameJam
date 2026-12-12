@@ -15,6 +15,8 @@ MonoBehaviour:
   WindupTime: 0.15
   StrikeTime: 0.15
   RecoveryTime: 0.5
+  RestoreAmount: 50
+  DrinkTime: 0.9
   MinSwipeDistance: 0.35
   SwipeSampleWindow: 0.08
   MinSwipeSpeed: 1.5

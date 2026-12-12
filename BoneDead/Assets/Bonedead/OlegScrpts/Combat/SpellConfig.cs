@@ -28,6 +28,11 @@ namespace Bonedead
         public float ProjectileRadius = 0.15f;
         public float BlastRadius = 2.5f;
         public float BlastDamage = 60f;
+        [Tooltip("Degrees per second the ball turns toward its target (0 = flies straight).")]
+        public float HomingTurnRate = 150f;
+        [Tooltip("Targets: live zombies this close (m) in sight, within HomingConeAngle of the flight.")]
+        public float HomingRange = 14f;
+        public float HomingConeAngle = 75f;
 
         [Header("Arcane Barrier")]
         [Tooltip("Damage the ward soaks (it fills the magic shield up to this).")]

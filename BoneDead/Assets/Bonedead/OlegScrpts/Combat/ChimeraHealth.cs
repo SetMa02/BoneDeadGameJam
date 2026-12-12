@@ -66,9 +66,17 @@ namespace Bonedead
             float health = Health.Value, magic = MagicShield.Value;
             float absorbed = HealthPool.Apply(damage, ref health, ref magic);
             if (health < Health.Value) LastHealthDamageTime = NetworkManager.ServerTime.Time;
+            if (absorbed > 0f) FeelNetwork.Send(FeelCue.BarrierHit, transform.position, Side.None, absorbed);
+            if (health < Health.Value) FeelNetwork.Send(FeelCue.PlayerHurt, transform.position, Side.None, Health.Value - health);
             Health.Value = health;
             MagicShield.Value = magic;
             Debug.Log($"[Bonedead] Chimera hit by {source}: {damage:0.#} (magic took {absorbed:0.#}) -> HP {health:0.#}/{maxHealth:0}, magic {magic:0.#}");
+        }
+
+        public void RestoreMana(float amount)
+        {
+            if (!IsServer) return;
+            Mana.Value = Mathf.Min(maxMana, Mana.Value + amount);
         }
 
         public void Heal(float amount, bool log = true)

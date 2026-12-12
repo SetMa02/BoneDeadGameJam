@@ -160,6 +160,7 @@ namespace Bonedead
         {
             controller.enabled = false; // no more blocking, pushing or being hit
             Debug.Log($"[Bonedead] Zombie {NetworkObjectId} died");
+            FeelNetwork.Send(FeelCue.ZombieDeath, HitPoint);
             Invoke(nameof(Despawn), config.DeathDuration);
         }
 
@@ -179,6 +180,7 @@ namespace Bonedead
             if (state.State != Net.Value.State)
                 Debug.Log($"[Bonedead] Zombie {NetworkObjectId}: {Net.Value.State} -> {state.State} at {Fmt(transform.position)}" +
                           (state.State == ZombieState.Windup ? $", swing {state.Height}/{(state.Flipped ? "Right" : "Left")}" : ""));
+            if (state.State == ZombieState.Windup && Net.Value.State != ZombieState.Windup) FeelNetwork.Send(FeelCue.ZombieWindup, HitPoint);
             Net.Value = state;
         }
 

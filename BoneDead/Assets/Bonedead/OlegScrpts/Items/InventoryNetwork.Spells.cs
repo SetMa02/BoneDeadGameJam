@@ -69,6 +69,8 @@ namespace Bonedead
         {
             var spell = hand.Spell;
             var health = ChimeraHealth.Instance;
+            var cue = spell.Kind == SpellKind.Fireball ? FeelCue.FireballCast : spell.Kind == SpellKind.Heal ? FeelCue.HealCast : FeelCue.BarrierCast;
+            FeelNetwork.Send(cue, body.Head.position, side, (float)spell.Kind);
             switch (spell.Kind)
             {
                 case SpellKind.Fireball: LaunchFireball(spell, side); break;

@@ -175,7 +175,11 @@ namespace Bonedead
             if (!ComboActive || Combo.Combo != spell.Combo) Combo.Start(spell.Combo);
             // Keys typed while the hand still casts are ignored, not counted as mistakes.
             if (!ComboActive || inventory.ActionOf(side) != HandAction.Idle || ComboKey(Keyboard.current) is not char key) return;
-            if (Combo.Feed(key, Time.unscaledTimeAsDouble)) inventory.RequestCast();
+            int before = Combo.Progress;
+            bool cast = Combo.Feed(key, Time.unscaledTimeAsDouble);
+            var at = SharedBody.Instance.Head.position;
+            GameFeel.Play(cast ? FeelCue.ComboDone : Combo.Progress > before ? FeelCue.ComboKey : FeelCue.ComboFail, at, side);
+            if (cast) inventory.RequestCast();
         }
 
         static char? ComboKey(Keyboard k)
