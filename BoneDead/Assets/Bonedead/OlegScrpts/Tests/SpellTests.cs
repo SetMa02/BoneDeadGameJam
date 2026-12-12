@@ -100,6 +100,24 @@ namespace Bonedead.Tests
         }
 
         [Test]
+        public void ComboCastsOnLastKeyAndRestartsOnAMistake()
+        {
+            var combo = new SpellCombo();
+            combo.Start("DRRU");
+            Assert.IsFalse(combo.Feed('D', 0));
+            Assert.IsFalse(combo.Feed('R', 0));
+            Assert.IsFalse(combo.Feed('U', 1), "wrong key");
+            Assert.AreEqual(0, combo.Progress);
+            Assert.AreEqual(1, combo.FailTime);
+            foreach (char k in "DRR") Assert.IsFalse(combo.Feed(k, 2));
+            Assert.IsTrue(combo.Feed('U', 2));
+            Assert.AreEqual(0, combo.Progress, "ready to be typed again");
+            combo.Start("");
+            Assert.IsFalse(combo.Feed('U', 3), "no combo: nothing to type");
+            Assert.AreEqual("\u2193\u2192\u2192\u2191", SpellCombo.Arrows("DRRU"));
+        }
+
+        [Test]
         public void FireballStopsAtAWallAndIgnoresTheCaster()
         {
             var caster = GameObject.CreatePrimitive(PrimitiveType.Capsule);

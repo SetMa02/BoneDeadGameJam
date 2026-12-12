@@ -17,6 +17,7 @@ MonoBehaviour:
   ManaCost: 40
   CastTime: 0.6
   Color: {r: 1, g: 0.5, b: 0.1, a: 1}
+  Combo: DRRU
   ProjectileSpeed: 9
   ProjectileRange: 25
   ProjectileRadius: 0.15

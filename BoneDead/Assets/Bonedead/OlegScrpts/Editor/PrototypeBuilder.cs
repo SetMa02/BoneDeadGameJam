@@ -89,9 +89,10 @@ namespace Bonedead.EditorTools
         static ItemBehaviourConfig CreateSpellbookBehaviour()
         {
             Directory.CreateDirectory($"{ItemsFolder}/Spells");
-            SpellConfig Spell(string name, SpellKind kind, float cost, float castTime, Color color)
+            SpellConfig Spell(string name, SpellKind kind, float cost, float castTime, Color color, string combo)
             {
                 var spell = LoadOrCreate<SpellConfig>($"{ItemsFolder}/Spells/{name}.asset", out bool created);
+                if (string.IsNullOrEmpty(spell.Combo)) { spell.Combo = combo; EditorUtility.SetDirty(spell); } // older assets had none
                 if (!created) return spell;
                 spell.Kind = kind;
                 spell.DisplayName = ObjectNames.NicifyVariableName(name);
@@ -103,13 +104,13 @@ namespace Bonedead.EditorTools
             }
             var behaviour = LoadOrCreate<ItemBehaviourConfig>($"{ItemsFolder}/SpellbookBehaviour.asset", out bool newBook);
             if (newBook) behaviour.RecoveryTime = 0.5f;
-            if (behaviour.Spells == null || behaviour.Spells.Length == 0)
-                behaviour.Spells = new[]
-                {
-                    Spell("Fireball", SpellKind.Fireball, 40f, 0.6f, new Color(1f, 0.5f, 0.1f)),
-                    Spell("ArcaneBarrier", SpellKind.ArcaneBarrier, 50f, 0.8f, new Color(0.65f, 0.35f, 1f)),
-                    Spell("Heal", SpellKind.Heal, 60f, 0.5f, new Color(0.3f, 1f, 0.4f)),
-                };
+            var spells = new[]
+            {
+                Spell("Fireball", SpellKind.Fireball, 40f, 0.6f, new Color(1f, 0.5f, 0.1f), "DRRU"),
+                Spell("ArcaneBarrier", SpellKind.ArcaneBarrier, 50f, 0.8f, new Color(0.65f, 0.35f, 1f), "ULRU"),
+                Spell("Heal", SpellKind.Heal, 60f, 0.5f, new Color(0.3f, 1f, 0.4f), "DUDU"),
+            };
+            if (behaviour.Spells == null || behaviour.Spells.Length == 0) behaviour.Spells = spells;
             EditorUtility.SetDirty(behaviour);
             return behaviour;
         }

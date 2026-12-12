@@ -27,6 +27,7 @@ namespace Bonedead
         public bool InventoryOpen { get; private set; }
         /// True while this player's mouse drives their hand and item (sword gesture, shield).
         public bool HasControl { get; private set; }
+        bool comboKeysHeld;
 
         void Awake()
         {
@@ -133,6 +134,15 @@ namespace Bonedead
 
             if (!canMove)
             {
+                SendTurnHeld(false);
+                SendStepHeld(StepDirection.None);
+                return;
+            }
+
+            // Typing a spell combo takes W/A/S/D; keys still down when it ends do not start a walk.
+            if (HandInputReader.Local != null && HandInputReader.Local.ComboActive || comboKeysHeld)
+            {
+                comboKeysHeld = HandInputReader.Local != null && HandInputReader.Local.ComboActive || MovementKeyHeld(keyboard);
                 SendTurnHeld(false);
                 SendStepHeld(StepDirection.None);
                 return;

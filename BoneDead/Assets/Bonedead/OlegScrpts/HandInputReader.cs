@@ -28,6 +28,14 @@ namespace Bonedead
         double autoSwipeStart = double.NegativeInfinity;
         long lastAutoSecond;
 
+        /// This player's reader (one per process).
+        public static HandInputReader Local { get; private set; }
+        /// Spell combo being typed: LMB held with a book. W/A/S/D then type the combo instead of walking.
+        public bool ComboActive { get; private set; }
+        public readonly SpellCombo Combo = new SpellCombo();
+        bool autoTyping;
+        float nextAutoKey;
+
         /// Pose of the local hand as the local player drives it (drawn without waiting for the server).
         public Vector2 LocalPose { get; private set; }
         /// True while the local player is actively driving their hand.
@@ -36,6 +44,7 @@ namespace Bonedead
 
         void Awake()
         {
+            Local = this;
             sender = new HandPoseSender(config);
             // Test aid: "-handDemo" moves the local hand by itself so sync can be checked without a mouse.
             demo = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-handDemo") >= 0;
@@ -101,6 +110,7 @@ namespace Bonedead
         void UseItem(Side side)
         {
             var inventory = InventoryNetwork.Instance;
+            ComboActive = false; // only a held book keeps it on
             if (inventory == null) return;
             var item = inventory.HandItem(side);
             var def = inventory.Def(item);
@@ -142,7 +152,8 @@ namespace Bonedead
             }
         }
 
-        // Book: LMB casts the selected spell (the server checks mana and the hand), RMB picks the next spell.
+        // Book: RMB picks the next spell. Hold LMB and type the spell's combo (W/A/S/D or arrows): the last key casts
+        // (the server checks mana and the hand). Releasing LMB or a wrong key starts the combo over.
         void UseBook(InventoryNetwork inventory, Side side)
         {
             var spells = inventory.BookSpells(side);
@@ -154,7 +165,27 @@ namespace Bonedead
             }
             if (demo || holdPose.HasValue || autoSwipe != null) return;
             if (Mouse.current.rightButton.wasPressedThisFrame) inventory.RequestSelectSpell((inventory.SelectedSpellIndex(side) + 1) % spells.Length);
-            if (Mouse.current.leftButton.wasPressedThisFrame) inventory.RequestCast();
+            var spell = inventory.SelectedSpell(side);
+            if (string.IsNullOrEmpty(spell.Combo))
+            {
+                if (Mouse.current.leftButton.wasPressedThisFrame) inventory.RequestCast();
+                return;
+            }
+            ComboActive = Mouse.current.leftButton.isPressed;
+            if (!ComboActive || Combo.Combo != spell.Combo) Combo.Start(spell.Combo);
+            // Keys typed while the hand still casts are ignored, not counted as mistakes.
+            if (!ComboActive || inventory.ActionOf(side) != HandAction.Idle || ComboKey(Keyboard.current) is not char key) return;
+            if (Combo.Feed(key, Time.unscaledTimeAsDouble)) inventory.RequestCast();
+        }
+
+        static char? ComboKey(Keyboard k)
+        {
+            if (k == null) return null;
+            if (k.wKey.wasPressedThisFrame || k.upArrowKey.wasPressedThisFrame) return 'U';
+            if (k.sKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame) return 'D';
+            if (k.aKey.wasPressedThisFrame || k.leftArrowKey.wasPressedThisFrame) return 'L';
+            if (k.dKey.wasPressedThisFrame || k.rightArrowKey.wasPressedThisFrame) return 'R';
+            return null;
         }
 
         void AutoCast(InventoryNetwork inventory, Side side, SpellConfig[] spells)
@@ -170,10 +201,25 @@ namespace Bonedead
                 inventory.RequestSelectSpell(want);
                 return;
             }
+            // Types the combo through the same SpellCombo as the keyboard, one key per 0.2 s, from every 4th server second.
+            var spell = spells[want];
             long second = (long)System.Math.Floor(SharedBody.Instance.ServerNow);
-            if (second % 4 != 0 || second == lastAutoSecond) return;
-            lastAutoSecond = second;
-            inventory.RequestCast();
+            if (!autoTyping && second % 4 == 0 && second != lastAutoSecond)
+            {
+                lastAutoSecond = second;
+                autoTyping = true;
+                Combo.Start(spell.Combo);
+                nextAutoKey = Time.unscaledTime + 0.2f;
+            }
+            ComboActive = autoTyping;
+            if (!autoTyping || Time.unscaledTime < nextAutoKey) return;
+            nextAutoKey += 0.2f;
+            if (spell.Combo.Length == 0 || Combo.Feed(spell.Combo[Combo.Progress], Time.unscaledTimeAsDouble))
+            {
+                autoTyping = false;
+                Debug.Log($"[Bonedead] Combo {spell.Combo} typed for {spell.DisplayName}");
+                inventory.RequestCast();
+            }
         }
 
         void SendBlock(InventoryNetwork inventory, bool held)
