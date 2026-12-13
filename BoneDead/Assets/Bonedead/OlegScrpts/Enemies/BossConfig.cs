@@ -59,11 +59,10 @@ namespace Bonedead
         [Tooltip("Pixels of the frames per metre in the world, and an extra scale.")]
         public float PixelsPerMeter = 500f;
         public float PictureScale = 1.8f;
-        [Tooltip("On a hit: the flinch frame for HurtDuration s, squash springing back, a shake (m) and a flash of this colour.")]
+        [Tooltip("On a hit: the flinch frame for HurtDuration s, squash springing back and a shake (m).")]
         public float HurtSquash = 0.08f;
         public float HurtDuration = 0.35f;
         public float HurtShake = 0.08f;
-        public Color HurtFlashColor = new Color(1f, 0.45f, 0.5f);
         [Tooltip("The casting arm glows in this colour, pulsing.")]
         public Color ArmGlow = new Color(0.8f, 0.45f, 1f);
         [Tooltip("Floor marks: outline, fill (alpha grows as the strike nears) and the flames / burst.")]

@@ -101,7 +101,6 @@ namespace Bonedead
             picture.transform.localScale = size * new Vector3(1f + squash, 1f - squash, 1f);
 
             var tint = phase == 2 && !config.Phase2HasArt ? config.Phase2Tint : Color.white;
-            if (hurt && !dead) tint = Color.Lerp(config.HurtFlashColor, tint, Mathf.Clamp01(hurtAge / config.HurtDuration));
             silhouette.enabled = dead;
             if (dead)
             {
