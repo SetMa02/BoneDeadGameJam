@@ -317054,7 +317054,7 @@ MonoBehaviour:
   _graphic: {fileID: 1609569570}
   _frame: {fileID: 1063012411}
   _diameter: 260
-  _padding: {x: 24, y: 24}
+  _padding: {x: 86, y: 67}
   _viewRadius: 25
   _lineWidth: 1.5
   _playerDotSize: 9
