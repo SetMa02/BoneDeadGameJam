@@ -28,6 +28,8 @@ namespace Bonedead
         /// Circles on the floor: waiting to burst, then burning until CircleWarnTime + CircleBurnTime.
         public readonly List<BossCircle> Circles = new List<BossCircle>();
         public bool Alive => State != BossState.Death;
+        /// Does a sword hurt it now? (Fireballs always do.)
+        public bool SwordHurts => Phase >= config.SwordFromPhase;
 
         bool nextIsCross = true;
         double nextAttackAt;

@@ -15,6 +15,8 @@ namespace Bonedead
         public float Health = 600f;
         [Tooltip("Share of health at which the second phase (second look) starts.")]
         [Range(0f, 1f)] public float Phase2At = 0.5f;
+        [Tooltip("Swords hurt it from this phase on; before that only fireballs do and a sword just clangs off (1 = always).")]
+        [Range(1, 2)] public int SwordFromPhase = 2;
         public string DisplayName = "BRATTY";
 
         [Header("Arena")]

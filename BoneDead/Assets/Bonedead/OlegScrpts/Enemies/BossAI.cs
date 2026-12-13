@@ -99,6 +99,14 @@ namespace Bonedead
                                      && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, inv, out float t) ? new Vector2(d, t) : Vector2.zero;
         }
 
+        // Phase 1: swords glance off (clang and sparks, no damage), only fireballs hurt.
+        public override bool ParriesSword(string source)
+        {
+            if (!IsServer || brain == null || !brain.Alive || brain.SwordHurts) return false;
+            Debug.Log($"[Bonedead] Boss shrugs off {source} in phase {brain.Phase}: only fireballs hurt it now");
+            return true;
+        }
+
         void Update()
         {
             if (!IsServer || !IsSpawned || brain == null || !brain.Alive) return;

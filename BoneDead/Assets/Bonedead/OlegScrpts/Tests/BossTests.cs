@@ -85,5 +85,14 @@ namespace Bonedead.Tests
             Assert.IsFalse(BossFogWall.SameSide(wall, normal, new Vector3(0, 0, 2), boss), "in the corridor behind the fog");
             Assert.IsTrue(BossFogWall.SameSide(wall, -normal, new Vector3(3, 0, 8), boss), "the wall's facing does not matter");
         }
+
+        [Test]
+        public void SwordHurtsOnlyFromTheSecondPhase()
+        {
+            var brain = new BossBrain(Config());
+            Assert.IsFalse(brain.SwordHurts, "phase 1: fireballs only");
+            brain.TakeDamage(50f, 0);
+            Assert.IsTrue(brain.SwordHurts, "phase 2: swords too");
+        }
     }
 }
