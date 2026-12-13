@@ -631,6 +631,20 @@ namespace Bonedead.EditorTools
                 }
             }
             if (c.NameFont == null) c.NameFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/Nemo Nightmares.ttf");
+            // Her voice: Audio/Boss/*.mp3 sorted by name (chuckles for attacks, ara-ara, gasp, shhh, sigh).
+            string voiceFolder = $"{Root}/Audio/Boss";
+            if (Directory.Exists(voiceFolder))
+            {
+                var voices = Directory.GetFiles(voiceFolder, "*.mp3").Select(f => f.Replace('\\', '/'))
+                    .Select(AssetDatabase.LoadAssetAtPath<AudioClip>).Where(a => a != null).ToArray();
+                AudioClip Voice(string part) => voices.FirstOrDefault(a => a.name.ToUpperInvariant().Contains(part));
+                if (c.FightStartVoice == null) c.FightStartVoice = Voice("ARA");
+                if (c.HurtVoice == null) c.HurtVoice = Voice("GASP");
+                if (c.Phase2Voice == null) c.Phase2Voice = Voice("SHHH");
+                if (c.DeathVoice == null) c.DeathVoice = Voice("SIGH");
+                if (c.AttackVoices == null || c.AttackVoices.Length == 0 || c.AttackVoices.Any(a => a == null))
+                    c.AttackVoices = voices.Where(a => a.name.ToUpperInvariant().Contains("CHUCK") || a.name.ToUpperInvariant().Contains("CHUKL")).ToArray();
+            }
             EditorUtility.SetDirty(c);
             return c;
         }

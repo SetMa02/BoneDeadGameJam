@@ -74,3 +74,16 @@ MonoBehaviour:
   DeathDuration: 4
   ParticleColor: {r: 0.05, g: 0.03, b: 0.08, a: 0.85}
   ParticleGlowColor: {r: 0.65, g: 0.35, b: 1, a: 0.9}
+  FightStartVoice: {fileID: 8300000, guid: 94a5d039e6f17c440930326d47f25c90, type: 3}
+  AttackVoices:
+  - {fileID: 8300000, guid: 0f321f977c45f5540bdf25261fd0b315, type: 3}
+  - {fileID: 8300000, guid: 8aaa695b9d2e2d34b83a7020781f905d, type: 3}
+  - {fileID: 8300000, guid: af55cd13255dec34ba2037862cc87e16, type: 3}
+  - {fileID: 8300000, guid: cd2497b9e05be854199fe838c9c28bce, type: 3}
+  - {fileID: 8300000, guid: 5f985c57f30a0784ebf40c540d03c3ea, type: 3}
+  HurtVoice: {fileID: 8300000, guid: 428307232f89a094996e4a91be2719ba, type: 3}
+  Phase2Voice: {fileID: 8300000, guid: 2861a8d0891ed2c4cb8aea6398f9bd92, type: 3}
+  DeathVoice: {fileID: 8300000, guid: 739503bf4c6b3984cb97d47f608ba36f, type: 3}
+  HurtVoiceCooldown: 2
+  VoiceVolume: 1
+  VoiceRange: 15

@@ -26,6 +26,10 @@ namespace Bonedead
         double crossFlashUntil;
         float crossFlashAngle;
         bool deathPlayed;
+        AudioSource voice;
+        BossNetState heard;
+        bool heardAny;
+        double hurtVoiceAt = double.NegativeInfinity;
 
         void Awake()
         {
@@ -67,7 +71,50 @@ namespace Bonedead
             DrawPicture(s, now, age);
             DrawCross(s, now, age);
             DrawCircles(now);
+            Speak(s, now);
             lastState = s.State;
+        }
+
+        // Her lines, from what changed in the server's state since the last frame.
+        void Speak(BossNetState s, double now)
+        {
+            var was = heard;
+            bool first = !heardAny;
+            heard = s;
+            heardAny = true;
+            if (first) return; // joined mid-fight: nothing to react to yet
+            if (s.State == BossState.Death) { if (was.State != BossState.Death) Say(config.DeathVoice, "death"); return; }
+            if (s.Phase > was.Phase && s.Phase >= 2) { Say(config.Phase2Voice, "phase 2"); return; }
+            if (s.HurtUntil > was.HurtUntil && now >= hurtVoiceAt + config.HurtVoiceCooldown)
+            {
+                hurtVoiceAt = now;
+                Say(config.HurtVoice, "hurt");
+                return;
+            }
+            bool attack = s.State == BossState.Cross || s.State == BossState.Circles;
+            if (attack && s.State != was.State) Say(Pick(config.AttackVoices), s.State.ToString());
+            else if (was.State == BossState.Idle && s.State != BossState.Idle) Say(config.FightStartVoice, "fight start");
+        }
+
+        static AudioClip Pick(AudioClip[] clips) => clips != null && clips.Length > 0 ? clips[Random.Range(0, clips.Length)] : null;
+
+        void Say(AudioClip clip, string why)
+        {
+            if (clip == null) return;
+            if (voice == null)
+            {
+                voice = gameObject.AddComponent<AudioSource>();
+                voice.playOnAwake = false;
+                voice.spatialBlend = 1f;
+                voice.rolloffMode = AudioRolloffMode.Logarithmic;
+            }
+            voice.minDistance = config.VoiceRange;
+            voice.maxDistance = config.VoiceRange * 6f;
+            voice.volume = config.VoiceVolume * GameSettings.EffectsVolume;
+            voice.Stop();
+            voice.clip = clip;
+            voice.Play();
+            Debug.Log($"[Bonedead] Boss says {clip.name} ({why})");
         }
 
         void DrawPicture(BossNetState s, double now, float age)

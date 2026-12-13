@@ -92,6 +92,17 @@ namespace Bonedead
         public Color ParticleColor = new Color(0.05f, 0.03f, 0.08f, 0.85f);
         public Color ParticleGlowColor = new Color(0.65f, 0.35f, 1f, 0.9f);
 
+        [Header("Voice")]
+        [Tooltip("Her voice, from the boss (3D, full volume within VoiceRange m): when the fight starts, at each attack " +
+                 "(a random one), on a hit (not more often than HurtVoiceCooldown s), when phase 2 begins, at death. " +
+                 "A new line cuts the one still playing. Empty: silent.")]
+        public AudioClip FightStartVoice;
+        public AudioClip[] AttackVoices = new AudioClip[0];
+        public AudioClip HurtVoice, Phase2Voice, DeathVoice;
+        public float HurtVoiceCooldown = 2f;
+        [Range(0f, 1f)] public float VoiceVolume = 1f;
+        public float VoiceRange = 15f;
+
         /// Frames for this phase (2 falls back to 1 when its art is missing).
         public Sprite[] Idle(int phase) => phase == 2 && Phase2Idle != null && Phase2Idle.Length > 0 ? Phase2Idle : Phase1Idle;
         public Sprite[] Attack(int phase) => phase == 2 && Phase2Attack != null && Phase2Attack.Length > 0 ? Phase2Attack : Phase1Attack;
