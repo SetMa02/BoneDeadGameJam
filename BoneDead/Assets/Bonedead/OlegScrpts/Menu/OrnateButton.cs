@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Bonedead
@@ -11,6 +12,18 @@ namespace Bonedead
         [SerializeField] Texture2D upArt, downArt;
         [SerializeField] Text label;
         [SerializeField] Color labelColor = new Color(0.93f, 0.86f, 0.8f), disabledLabelColor = new Color(0.45f, 0.4f, 0.4f);
+
+        public override void OnPointerClick(PointerEventData eventData)
+        {
+            if (eventData.button == PointerEventData.InputButton.Left && IsActive() && IsInteractable()) UiStyle.PlayClick();
+            base.OnPointerClick(eventData);
+        }
+
+        public override void OnSubmit(BaseEventData eventData)
+        {
+            if (IsActive() && IsInteractable()) UiStyle.PlayClick();
+            base.OnSubmit(eventData);
+        }
 
         protected override void DoStateTransition(SelectionState state, bool instant)
         {

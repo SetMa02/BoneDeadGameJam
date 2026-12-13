@@ -12,7 +12,7 @@ namespace Bonedead
         int checkpoints = -1;
         float checkpointShownAt = -999f;
         Texture2D white, dot;
-        GUIStyle title, text, button;
+        GUIStyle title, text;
 
         void OnGUI()
         {
@@ -76,14 +76,13 @@ namespace Bonedead
             float cx = w * 0.5f, cy = h * 0.5f;
             title.fontSize = Mathf.RoundToInt(56 * k);
             text.fontSize = Mathf.RoundToInt(20 * k);
-            button.fontSize = Mathf.RoundToInt(24 * k);
             GUI.Label(new Rect(0, cy - 120 * k, w, 70 * k), "YOU HAVE FALLEN", title);
             GUI.Label(new Rect(0, cy - 45 * k, w, 30 * k), "Respawn at the last checkpoint with half health. Either of you can press it.", text);
-            float bw = 240 * k, bh = 56 * k, gap = 24 * k;
+            float bw = 340 * k, bh = 100 * k, gap = 10 * k;
             bool clickable = shown >= 1f;
-            if (GUI.Button(new Rect(cx - bw - gap * 0.5f, cy + 40 * k, bw, bh), "RESPAWN", button) && clickable)
+            if (OrnateGui.Button(new Rect(cx - bw - gap * 0.5f, cy + 30 * k, bw, bh), "RESPAWN", 34 * k, clickable))
                 health.RequestRespawn();
-            if (GUI.Button(new Rect(cx + gap * 0.5f, cy + 40 * k, bw, bh), "EXIT TO MENU", button) && clickable && SessionController.Instance != null)
+            if (OrnateGui.Button(new Rect(cx + gap * 0.5f, cy + 30 * k, bw, bh), "EXIT TO MENU", 34 * k, clickable) && SessionController.Instance != null)
                 SessionController.Instance.Disconnect();
             GUI.color = prev;
         }
@@ -116,7 +115,6 @@ namespace Bonedead
             }
             title ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, normal = { textColor = new Color(1f, 0.85f, 0.8f) } };
             text ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(1f, 0.85f, 0.8f) } };
-            button ??= new GUIStyle(GUI.skin.button) { fontStyle = FontStyle.Bold };
         }
     }
 }

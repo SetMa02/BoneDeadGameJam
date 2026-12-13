@@ -54,15 +54,25 @@ namespace Bonedead
             Layout();
         }
 
+        /// Width of each of the five pieces for a frame of this size (the plain bars take what the caps leave).
+        public static float PieceWidth(int i, float width, float height)
+        {
+            float s = height / (Top - Bottom);
+            float caps = (Columns[1] - Columns[0] + Columns[3] - Columns[2] + Columns[5] - Columns[4]) * s;
+            return i == 1 || i == 3 ? Mathf.Max(0f, (width - caps) * 0.5f) : (Columns[i + 1] - Columns[i]) * s;
+        }
+
+        /// The part of the art a piece shows, in 0..1 texture coordinates.
+        public static Rect PieceCoords(int i) => Rect.MinMaxRect(Columns[i] / ArtSize, Bottom / ArtSize, Columns[i + 1] / ArtSize, Top / ArtSize);
+
         void Layout()
         {
             if (pieces[0] == null || source == null) return;
             var r = ((RectTransform)transform).rect;
-            float s = r.height / (Top - Bottom), x = 0f;
-            float caps = (Columns[1] - Columns[0] + Columns[3] - Columns[2] + Columns[5] - Columns[4]) * s;
+            float x = 0f;
             for (int i = 0; i < pieces.Length; i++)
             {
-                float w = i == 1 || i == 3 ? Mathf.Max(0f, (r.width - caps) * 0.5f) : (Columns[i + 1] - Columns[i]) * s;
+                float w = PieceWidth(i, r.width, r.height);
                 var rt = pieces[i].rectTransform;
                 rt.anchorMin = Vector2.zero;
                 rt.anchorMax = new Vector2(0f, 1f);

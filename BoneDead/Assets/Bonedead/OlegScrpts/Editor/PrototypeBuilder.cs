@@ -827,6 +827,29 @@ namespace Bonedead.EditorTools
             Debug.Log($"[Bonedead] Main menu created: {MenuScenePath}");
         }
 
+        /// Resources/UiStyle.asset: button art, font, click and ambient sounds. Fields already set are kept.
+        static void CreateUiStyle()
+        {
+            Directory.CreateDirectory($"{Root}/Resources");
+            var style = LoadOrCreate<UiStyle>($"{Root}/Resources/UiStyle.asset");
+            if (style.ButtonUp == null) style.ButtonUp = UiFrame("butt1");
+            if (style.ButtonDown == null) style.ButtonDown = UiFrame("butt");
+            if (style.Font == null) style.Font = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/Mercha/Mercha.ttf");
+            if (style.Clicks == null || style.Clicks.Length == 0)
+                style.Clicks = new[] { 1, 2, 3 }.Select(i => AssetDatabase.LoadAssetAtPath<AudioClip>($"{Root}/Audio/SFX/click_soft_0{i}.wav")).Where(c => c != null).ToArray();
+            const string ambient = Root + "/Audio/SFX/AMBIENT.mp3";
+            if (style.Ambient == null) style.Ambient = AssetDatabase.LoadAssetAtPath<AudioClip>(ambient);
+            // A long loop: streamed from disk instead of decompressed whole into memory.
+            if (AssetImporter.GetAtPath(ambient) is AudioImporter importer && importer.defaultSampleSettings.loadType != AudioClipLoadType.Streaming)
+            {
+                var settings = importer.defaultSampleSettings;
+                settings.loadType = AudioClipLoadType.Streaming;
+                importer.defaultSampleSettings = settings;
+                importer.SaveAndReimport();
+            }
+            EditorUtility.SetDirty(style);
+        }
+
         static RectTransform MenuRect(Transform parent, string name, Vector2 position, Vector2 size)
         {
             var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
@@ -1019,6 +1042,8 @@ namespace Bonedead.EditorTools
             SetRefs(net.AddComponent<BarrierVignette>(), ("frame", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprites/MagicSheild.png")));
             SetRefs(net.AddComponent<InventoryUI>(), ("input", input), ("pocketFrame", UiFrame("butt")), ("weaponFrame", UiFrame("butt1")));
             net.AddComponent<DeathScreen>();
+            net.AddComponent<LevelAmbient>();
+            CreateUiStyle();
 
             // The one camera + audio listener.
             if (camGo == null)

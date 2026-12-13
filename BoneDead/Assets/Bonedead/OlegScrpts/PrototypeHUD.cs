@@ -30,7 +30,7 @@ namespace Bonedead
 
         void DrawMenu()
         {
-            GUILayout.BeginArea(new Rect(20, 20, 380, 260), GUI.skin.box);
+            GUILayout.BeginArea(new Rect(20, 20, 380, 290), GUI.skin.box);
             GUILayout.Label("BONEDEAD - LAN prototype");
             GUILayout.BeginHorizontal();
             GUILayout.Label("Host IP", GUILayout.Width(60));
@@ -41,13 +41,13 @@ namespace Bonedead
             session.Port = GUILayout.TextField(session.Port);
             GUILayout.EndHorizontal();
             GUILayout.Space(6);
-            if (GUILayout.Button("Host (Left Half, P1)")) session.StartHost();
-            if (GUILayout.Button("Join (Right Half, P2)")) session.StartClient();
+            if (OrnateGui.Button("HOST (LEFT HALF, P1)", 56f, 20f)) session.StartHost();
+            if (OrnateGui.Button("JOIN (RIGHT HALF, P2)", 56f, 20f)) session.StartClient();
             GUILayout.Space(6);
             if (!string.IsNullOrEmpty(session.Status)) GUILayout.Label(session.Status);
             GUILayout.EndArea();
 
-            DrawWalkMode(new Rect(20, 290, 380, 80), session.SimpleWalk, canChange: true,
+            DrawWalkMode(new Rect(20, 320, 380, 130), session.SimpleWalk, canChange: true,
                 "Applies when you Host; can be changed in game (Esc).");
         }
 
@@ -56,21 +56,17 @@ namespace Bonedead
         {
             GUILayout.BeginArea(area, GUI.skin.box);
             GUILayout.Label("Walk mode" + (canChange ? "" : " (host decides)"));
-            GUI.enabled = canChange;
-            bool now = GUILayout.Toggle(simple, simple
-                ? " SIMPLE: walk while both HOLD the same W/S"
-                : " ORIGINAL: take turns P1, P2, P1...");
-            GUI.enabled = true;
-            if (now != simple) session.SetSimpleWalk(now);
+            GUILayout.Label(simple ? "SIMPLE: walk while both HOLD the same W/S" : "ORIGINAL: take turns P1, P2, P1...");
+            if (canChange && OrnateGui.Button(simple ? "SWITCH TO TAKE TURNS" : "SWITCH TO SIMPLE", 48f, 17f)) session.SetSimpleWalk(!simple);
             GUILayout.Label(hint);
             GUILayout.EndArea();
         }
 
         void DrawConnecting()
         {
-            GUILayout.BeginArea(new Rect(20, 20, 380, 90), GUI.skin.box);
+            GUILayout.BeginArea(new Rect(20, 20, 380, 100), GUI.skin.box);
             GUILayout.Label($"Connecting to {session.Address}:{session.Port} ...");
-            if (GUILayout.Button("Cancel")) session.Disconnect();
+            if (OrnateGui.Button("CANCEL", 56f, 22f)) session.Disconnect();
             GUILayout.EndArea();
         }
 
@@ -160,7 +156,7 @@ namespace Bonedead
                 return;
             }
 
-            GUILayout.BeginArea(new Rect(20, 20, 360, 270), GUI.skin.box);
+            GUILayout.BeginArea(new Rect(20, 20, 360, input.CursorReleased ? 330 : 270), GUI.skin.box);
             GUILayout.Label(left ? "You: LEFT HALF (P1)" : "You: RIGHT HALF (P2)");
             GUILayout.Label(left ? "W/S: step   A: turn left" : "W/S: step   D: turn right");
             GUILayout.Label(left ? "Mouse: move LEFT hand" : "Mouse: move RIGHT hand");
@@ -182,14 +178,14 @@ namespace Bonedead
                 GUILayout.Label($"Rhythm [{new string('|', Mathf.RoundToInt(remaining * 20)).PadRight(20, '.')}]  speed x{multiplier:0.00}");
             }
             GUILayout.Label(input.CursorReleased ? "Esc: resume control" : "Esc: release cursor");
-            if (input.CursorReleased && GUILayout.Button("Disconnect")) session.Disconnect();
+            if (input.CursorReleased && OrnateGui.Button("DISCONNECT", 56f, 22f)) session.Disconnect();
             GUILayout.EndArea();
 
             if (session.IsHost)
-                DrawWalkMode(new Rect(20, 300, 360, 80), hud.TogetherMode, canChange: input.CursorReleased,
+                DrawWalkMode(new Rect(20, input.CursorReleased ? 360 : 300, 360, 120), hud.TogetherMode, canChange: input.CursorReleased,
                     input.CursorReleased ? "Click to switch for both players" : "Esc, then click to switch");
             else
-                DrawWalkMode(new Rect(20, 300, 360, 80), hud.TogetherMode, canChange: false, "Only the host can switch it");
+                DrawWalkMode(new Rect(20, input.CursorReleased ? 360 : 300, 360, 120), hud.TogetherMode, canChange: false, "Only the host can switch it");
 
             if (hud.TurnConflict) GUI.Label(new Rect(0, Screen.height * 0.3f, Screen.width, 50), "TURN CONFLICT", big);
             else if (hud.StallUntil > now) GUI.Label(new Rect(0, Screen.height * 0.3f, Screen.width, 50), "STALL", big);
