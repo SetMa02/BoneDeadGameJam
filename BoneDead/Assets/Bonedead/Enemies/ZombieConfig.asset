@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a73fb8a45a8c008409dcc5b2af7c283e, type: 3}
   m_Name: ZombieConfig
   m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.ZombieConfig
-  Health: 100
+  Health: 150
   DetectionRadius: 10
   LoseTargetRadius: 18
   MovementSpeed: 1.5
