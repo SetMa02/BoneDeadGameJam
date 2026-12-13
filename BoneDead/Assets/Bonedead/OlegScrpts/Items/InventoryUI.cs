@@ -24,6 +24,8 @@ namespace Bonedead
         [SerializeField] Rect frameWindow = new Rect(0.26f, 0.26f, 0.48f, 0.46f);
         [Tooltip("Slot size in pixels on a 1280x720 screen; scales with the screen.")]
         [SerializeField] float slotSize = 72f;
+        [Tooltip("Pockets: pixels (1280x720) from the screen centre to the inner edge of each player's pockets - beside the HP ring.")]
+        [SerializeField] float pocketsFromCenter = 130f;
 
         int selectedSlot = -1;
         uint selectedId;
@@ -65,15 +67,15 @@ namespace Bonedead
             caption = 22f * k;
         }
 
-        /// Both players' pockets, bottom corners: P1 left, P2 right; the key number under your own.
+        /// Both players' pockets at the bottom on either side of the HP ring: P1 left, P2 right; the key number under your own.
         void DrawPockets(InventoryNetwork inventory, Side mine)
         {
-            float size = slotSize * k, gap = 8f * k, margin = 28f * k;
+            float size = slotSize * k, gap = 8f * k, inner = pocketsFromCenter * k;
             float y = Screen.height - size - 96f * k;
             float width = Inventory.PocketsPerPlayer * size + (Inventory.PocketsPerPlayer - 1) * gap;
             foreach (var owner in new[] { Side.Left, Side.Right })
             {
-                float x = owner == Side.Left ? margin : Screen.width - margin - width;
+                float x = owner == Side.Left ? Screen.width * 0.5f - inner - width : Screen.width * 0.5f + inner;
                 bool own = owner == mine;
                 Label(new Rect(x - 20, y - 24f * k, width + 40, 22f * k), owner == Side.Left ? "P1 POCKETS" : "P2 POCKETS", own ? Gold : Color.white);
                 for (int n = 0; n < Inventory.PocketsPerPlayer; n++, x += size + gap)
