@@ -174,6 +174,20 @@ namespace Bonedead
 
         public void Disconnect() => EndSession("Disconnected");
 
+        const string VictoryText = "Victory! The boss is defeated.";
+        bool won;
+
+        /// Host: the boss is dead, both players go back to the main menu.
+        public void Victory()
+        {
+            if (!IsHost || won) return;
+            won = true;
+            if (partnerId.HasValue) networkManager.DisconnectClient(partnerId.Value, VictoryText);
+            Invoke(nameof(EndWon), 0.5f); // let the reason reach the partner before the shutdown
+        }
+
+        void EndWon() => EndSession(VictoryText);
+
         UnityTransport Transport => (UnityTransport)networkManager.NetworkConfig.NetworkTransport;
 
         // Windows lets two processes share a UDP port, so the transport bind alone does not catch a busy port.
@@ -239,7 +253,7 @@ namespace Bonedead
                 if (clientId != partnerId) return; // e.g. a rejected third connection
                 partnerId = null;
                 if (body != null) body.SessionActive = false;
-                pendingEndReason = "Partner disconnected";
+                if (!won) pendingEndReason = "Partner disconnected";
                 return;
             }
 
@@ -277,6 +291,7 @@ namespace Bonedead
             reservedId = null;
             pendingEndReason = null;
             clientWasConnected = false;
+            won = false;
         }
     }
 }

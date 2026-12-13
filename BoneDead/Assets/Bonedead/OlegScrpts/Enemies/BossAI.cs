@@ -152,6 +152,8 @@ namespace Bonedead
             Debug.Log("[Bonedead] Boss died");
             FeelNetwork.Send(FeelCue.ZombieDeath, HitPoint);
             Invoke(nameof(Despawn), config.DeathDuration);
+            // On the session, not on the boss: the boss despawns first.
+            if (SessionController.Instance != null) SessionController.Instance.Invoke(nameof(SessionController.Victory), config.DeathDuration + 1f);
         }
 
         void Despawn()
