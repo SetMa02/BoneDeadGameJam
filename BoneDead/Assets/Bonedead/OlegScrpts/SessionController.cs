@@ -14,6 +14,9 @@ namespace Bonedead
 
         [SerializeField] NetworkManager networkManager;
         [SerializeField] SharedBody bodyPrefab;
+        [Tooltip("Only for the \"-bossAt x,z\" test flag; the real boss is placed in the map.")]
+        [SerializeField] BossAI bossPrefab;
+        public BossAI BossPrefab => bossPrefab;
         [SerializeField] Transform spawnPoint;
         public Transform SpawnPoint => spawnPoint;
 

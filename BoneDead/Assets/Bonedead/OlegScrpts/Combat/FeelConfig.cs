@@ -138,6 +138,10 @@ namespace Bonedead
         public float DeathButtonsDelay = 0.4f;
         [Tooltip("Seconds the blood takes to clear after a respawn.")]
         public float RespawnClearTime = 0.6f;
+        [Tooltip("Font of \"YOU HAVE FALLEN\" and of the line under it (empty = the default font). The buttons use UiStyle's font.")]
+        public Font DeathTitleFont, DeathTextFont;
+        [Tooltip("Size of the title and of the line under it (px at 1080).")]
+        public float DeathTitleSize = 56f, DeathTextSize = 20f;
 
         [Header("Health ring HUD (bottom centre)")]
         [Tooltip("Height of the ring on a 1080 px tall screen.")]

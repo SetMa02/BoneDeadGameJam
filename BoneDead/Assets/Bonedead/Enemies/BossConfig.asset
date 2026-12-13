@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 85555d8aa4c0a4d448abbb4e680c0677, type: 3}
+  m_Name: BossConfig
+  m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.BossConfig
+  Health: 600
+  Phase2At: 0.5
+  DisplayName: BRATTY
+  ArenaRadius: 16
+  FirstAttackDelay: 1.5
+  AttackPause: 2.5
+  CrossWarnTime: 2.2
+  CrossWidth: 3
+  CrossLength: 18
+  CrossTurn: 45
+  CrossDamage: 30
+  CircleCount: 3
+  CircleInterval: 1.5
+  CircleRadius: 2.2
+  CircleWarnTime: 2
+  CircleBurnTime: 1.2
+  CircleDamage: 25
+  Phase1Idle:
+  - {fileID: 21300000, guid: 8f867047fe098fe449c0d234682d2a16, type: 3}
+  - {fileID: 21300000, guid: 0c9e5e3ad32ee7242a1e08b488f898ac, type: 3}
+  - {fileID: 21300000, guid: 5cc2edde3304af04490e1f89b6852ded, type: 3}
+  Phase1Attack:
+  - {fileID: 21300000, guid: 930fca734d4e16b4c9cc5fcc808a6b49, type: 3}
+  - {fileID: 21300000, guid: 4d7d992283c2e0c4bbd0a3f6c5e6ecea, type: 3}
+  Phase1Arm: {fileID: 21300000, guid: 6af554e1f4684af43b7ec9ccbd35f2ff, type: 3}
+  Phase2Idle: []
+  Phase2Attack: []
+  Phase2Arm: {fileID: 0}
+  Phase2Tint: {r: 1, g: 0.62, b: 0.75, a: 1}
+  IdleFrameRate: 4
+  AttackFrameRate: 3
+  PixelsPerMeter: 500
+  PictureScale: 1.8
+  HurtSquash: 0.08
+  HurtDuration: 0.3
+  ArmGlow: {r: 0.8, g: 0.45, b: 1, a: 1}
+  MarkLineColor: {r: 0.8, g: 0.35, b: 1, a: 1}
+  MarkFillColor: {r: 0.55, g: 0.1, b: 0.9, a: 0.4}
+  FlameColor: {r: 0.65, g: 0.2, b: 1, a: 1}
+  FlameGlowColor: {r: 0.95, g: 0.75, b: 1, a: 1}
+  MarkLineWidth: 0.12
+  NameFont: {fileID: 12800000, guid: e7196f5c64c210b48acbc2df3afb1faa, type: 3}
+  BarColor: {r: 0.62, g: 0.05, b: 0.08, a: 1}
+  BarLostColor: {r: 1, g: 0.8, b: 0.7, a: 0.9}
+  DeathDuration: 3
+  FadeDelay: 0.4
+  FadeDuration: 2
+  ParticleColor: {r: 0.05, g: 0.03, b: 0.08, a: 0.85}
+  ParticleGlowColor: {r: 0.65, g: 0.35, b: 1, a: 0.9}

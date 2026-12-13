@@ -47,6 +47,7 @@ namespace Bonedead.EditorTools
             var zombiePrefab = CreateZombiePrefab(CreateZombieConfig(config));
             var harpyPrefab = CreateHarpyPrefab(CreateHarpyConfig());
             var witchPrefab = CreateWitchPrefab(CreateWitchConfig());
+            var bossPrefab = CreateBossPrefab(CreateBossConfig());
             CreateCheckpointPrefab();
             CreateScene(bodyPrefab, zombiePrefab, harpyPrefab, witchPrefab, mats);
             InstallIntoMainScene(bodyPrefab, witchPrefab);
@@ -579,6 +580,84 @@ namespace Bonedead.EditorTools
             return c;
         }
 
+        const string BossArtFolder = "Assets/Bonedead/Art/Boss";
+        const float BossPixelsPerUnit = 500f;
+        static readonly Vector2 BossPivot = new Vector2(0.5f, 50f / 2500f); // the paws on the 4000x2500 canvas
+
+        /// Boss values on first creation; its frames from Art/Boss/Phase1 and Phase2 (names: *Attack*ARM = the
+        /// casting arm, *Attack* = casting frames, the rest = idle loop). Lists already filled are kept.
+        static BossConfig CreateBossConfig()
+        {
+            var c = LoadOrCreate<BossConfig>($"{EnemiesFolder}/BossConfig.asset");
+            for (int phase = 1; phase <= 2; phase++)
+            {
+                string folder = $"{BossArtFolder}/Phase{phase}";
+                if (!Directory.Exists(folder)) continue;
+                var files = Directory.GetFiles(folder, "*.png").Select(f => f.Replace('\\', '/')).OrderBy(f => f).ToArray();
+                if (files.Length == 0) continue;
+                Sprite Import(string f) => ImportSprite(f, BossPixelsPerUnit, BossPivot);
+                var arm = files.FirstOrDefault(f => Path.GetFileName(f).ToUpperInvariant().Contains("ARM"));
+                var attack = files.Where(f => f != arm && Path.GetFileName(f).ToUpperInvariant().Contains("ATTACK")).Select(Import).ToArray();
+                var idle = files.Where(f => f != arm && !Path.GetFileName(f).ToUpperInvariant().Contains("ATTACK")).Select(Import).ToArray();
+                if (phase == 1)
+                {
+                    if (c.Phase1Idle == null || c.Phase1Idle.Length == 0) c.Phase1Idle = idle;
+                    if (c.Phase1Attack == null || c.Phase1Attack.Length == 0) c.Phase1Attack = attack;
+                    if (c.Phase1Arm == null && arm != null) c.Phase1Arm = Import(arm);
+                }
+                else
+                {
+                    if (c.Phase2Idle == null || c.Phase2Idle.Length == 0) c.Phase2Idle = idle;
+                    if (c.Phase2Attack == null || c.Phase2Attack.Length == 0) c.Phase2Attack = attack;
+                    if (c.Phase2Arm == null && arm != null) c.Phase2Arm = Import(arm);
+                }
+            }
+            if (c.NameFont == null) c.NameFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/Nemo Nightmares.ttf");
+            EditorUtility.SetDirty(c);
+            return c;
+        }
+
+        /// The final boss, never moves: a capsule (hit by swords and fireballs), BossAI, the billboard picture
+        /// with the casting arm on top, ash for its death. Drop Boss.prefab into the map where its arena is.
+        static BossAI CreateBossPrefab(BossConfig config)
+        {
+            var go = new GameObject("Boss");
+            var capsule = go.AddComponent<CapsuleCollider>();
+            capsule.height = 4.4f; // the creature at PictureScale 1.8: about 7 m long, 4.5 m tall
+            capsule.radius = 1.6f;
+            capsule.center = new Vector3(0f, 2.2f, 0f);
+            go.AddComponent<NetworkObject>();
+            var hitPoint = new GameObject("HitPoint").transform;
+            hitPoint.SetParent(go.transform, false);
+            hitPoint.localPosition = new Vector3(0f, 2.6f, 0f);
+
+            var picture = new GameObject("Picture").AddComponent<SpriteRenderer>();
+            picture.transform.SetParent(go.transform, false);
+            picture.sharedMaterial = SpriteUnlitMaterial();
+            picture.sprite = config.Phase1Idle != null && config.Phase1Idle.Length > 0 ? config.Phase1Idle[0] : null;
+            var arm = new GameObject("Arm").AddComponent<SpriteRenderer>();
+            arm.transform.SetParent(picture.transform, false);
+            arm.sharedMaterial = SpriteUnlitMaterial();
+            arm.sortingOrder = 1;
+            arm.enabled = false;
+
+            var ash = new GameObject("DeathAsh").AddComponent<ParticleSystem>();
+            ash.transform.SetParent(go.transform, false);
+            ash.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ash.main;
+            main.playOnAwake = false;
+            ash.GetComponent<ParticleSystemRenderer>().sharedMaterial = AshMaterial();
+
+            var ai = go.AddComponent<BossAI>();
+            SetRefs(ai, ("config", config), ("hitPoint", hitPoint));
+            SetRefs(go.AddComponent<BossView>(), ("ai", ai), ("picture", picture), ("arm", arm), ("deathParticles", ash),
+                ("markMaterial", MarkMaterial()), ("particleMaterial", AshMaterial()));
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{EnemiesFolder}/Boss.prefab");
+            Object.DestroyImmediate(go);
+            RegisterNetworkPrefab(prefab);
+            return prefab.GetComponent<BossAI>();
+        }
+
         /// Server-run witch that never moves: a capsule collider (hit by swords and fireballs, blocks sight),
         /// WitchAI, a billboard picture. No NetworkTransform: she stays where she was spawned.
         static WitchAI CreateWitchPrefab(WitchConfig config)
@@ -641,6 +720,34 @@ namespace Bonedead.EditorTools
         }
 
         // Soft round dot for the ash, drawn with the unlit sprite shader (alpha blended, vertex colour).
+        // The boss's floor marks: LineRenderers need a texture on the sprite shader (without one they draw black).
+        static Material MarkMaterial()
+        {
+            string texPath = $"{Root}/Generated/White.png";
+            if (!File.Exists(texPath))
+            {
+                var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+                tex.SetPixels(Enumerable.Repeat(Color.white, 16).ToArray());
+                File.WriteAllBytes(texPath, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(texPath);
+                var importer = (TextureImporter)AssetImporter.GetAtPath(texPath);
+                importer.textureType = TextureImporterType.Default;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.SaveAndReimport();
+            }
+            string path = $"{Root}/Generated/BossMark.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(SpriteUnlitMaterial().shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
         static Material AshMaterial()
         {
             string texPath = $"{Root}/Generated/AshDot.png";
@@ -1036,13 +1143,15 @@ namespace Bonedead.EditorTools
             var handInput = net.AddComponent<HandInputReader>();
             SetRefs(handInput, ("config", handConfig), ("movementInput", input));
             var hud = net.AddComponent<PrototypeHUD>();
-            SetRefs(session, ("networkManager", nm), ("bodyPrefab", bodyPrefab), ("spawnPoint", spawn));
+            SetRefs(session, ("networkManager", nm), ("bodyPrefab", bodyPrefab), ("spawnPoint", spawn),
+                ("bossPrefab", AssetDatabase.LoadAssetAtPath<BossAI>($"{EnemiesFolder}/Boss.prefab")));
             SetRefs(hud, ("session", session), ("input", input));
             // Arcane Barrier frame: the team's art in Assets/Sprites (read only here, never re-imported).
             SetRefs(net.AddComponent<BarrierVignette>(), ("frame", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprites/MagicSheild.png")));
             SetRefs(net.AddComponent<InventoryUI>(), ("input", input), ("pocketFrame", UiFrame("butt")), ("weaponFrame", UiFrame("butt1")));
             net.AddComponent<DeathScreen>();
             net.AddComponent<LevelAmbient>();
+            net.AddComponent<BossHealthBar>();
             CreateUiStyle();
 
             // The one camera + audio listener.
@@ -1369,6 +1478,8 @@ namespace Bonedead.EditorTools
         static FeelConfig CreateFeelConfig()
         {
             var feel = LoadOrCreate<FeelConfig>("Assets/Bonedead/FeelConfig.asset");
+            if (feel.DeathTitleFont == null) feel.DeathTitleFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/Nemo Nightmares.ttf");
+            if (feel.DeathTextFont == null) feel.DeathTextFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/Mercha/Mercha.ttf");
             // One slot per cue (new cues are appended), and empty slots get the clips named for them in Audio/SFX.
             var sounds = new System.Collections.Generic.List<SfxEntry>(feel.Sounds ?? new SfxEntry[0]);
             foreach (FeelCue cue in System.Enum.GetValues(typeof(FeelCue)))

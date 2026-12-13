@@ -1,0 +1,90 @@
+using UnityEngine;
+
+namespace Bonedead
+{
+    public enum BossState : byte { Idle, Fight, Cross, Circles, Death }
+
+    /// The final boss: stands still in the middle of its arena. When the chimera walks into the arena a long
+    /// health bar appears at the top and the fight starts: it takes turns between two magic area attacks,
+    /// each shown on the floor before it lands - a cross centred on the boss, then circles dropped one by one
+    /// where the chimera stands (they stay put; get out). At half health it changes to its second look.
+    [CreateAssetMenu(menuName = "Bonedead/Boss Config")]
+    public class BossConfig : ScriptableObject
+    {
+        [Header("Health")]
+        public float Health = 600f;
+        [Tooltip("Share of health at which the second phase (second look) starts.")]
+        [Range(0f, 1f)] public float Phase2At = 0.5f;
+        public string DisplayName = "BRATTY";
+
+        [Header("Arena")]
+        [Tooltip("The fight starts (and the boss health bar shows) while the chimera is this close (m).")]
+        public float ArenaRadius = 16f;
+        [Tooltip("Seconds after entering the arena before the first attack.")]
+        public float FirstAttackDelay = 1.5f;
+        [Tooltip("Rest between the end of one attack and the start of the next.")]
+        public float AttackPause = 2.5f;
+
+        [Header("Cross attack")]
+        [Tooltip("Seconds the cross shows on the floor before it strikes.")]
+        public float CrossWarnTime = 2.2f;
+        [Tooltip("Width of each arm and how far each arm reaches from the boss (m).")]
+        public float CrossWidth = 3f;
+        public float CrossLength = 18f;
+        [Tooltip("Each cross is turned this much from the previous one (45 = plus, then X).")]
+        public float CrossTurn = 45f;
+        public float CrossDamage = 30f;
+
+        [Header("Circle attack")]
+        [Tooltip("How many circles, dropped where the chimera stands, this many seconds apart.")]
+        public int CircleCount = 3;
+        public float CircleInterval = 1.5f;
+        [Tooltip("Radius of a circle (m) and seconds from its appearing to bursting into flame.")]
+        public float CircleRadius = 2.2f;
+        public float CircleWarnTime = 2f;
+        [Tooltip("How long the purple flames burn after the burst (damage is dealt once, at the burst).")]
+        public float CircleBurnTime = 1.2f;
+        public float CircleDamage = 25f;
+
+        [Header("Look")]
+        [Tooltip("Idle loop and the casting frames of each phase. Empty phase-2 lists: phase-1 frames tinted Phase2Tint.")]
+        public Sprite[] Phase1Idle, Phase1Attack;
+        public Sprite Phase1Arm;
+        public Sprite[] Phase2Idle, Phase2Attack;
+        public Sprite Phase2Arm;
+        public Color Phase2Tint = new Color(1f, 0.62f, 0.75f);
+        public float IdleFrameRate = 4f, AttackFrameRate = 3f;
+        [Tooltip("Pixels of the frames per metre in the world, and an extra scale.")]
+        public float PixelsPerMeter = 500f;
+        public float PictureScale = 1.8f;
+        [Tooltip("Squash on a hit, springing back.")]
+        public float HurtSquash = 0.08f;
+        public float HurtDuration = 0.3f;
+        [Tooltip("The casting arm glows in this colour, pulsing.")]
+        public Color ArmGlow = new Color(0.8f, 0.45f, 1f);
+        [Tooltip("Floor marks: outline, fill (alpha grows as the strike nears) and the flames / burst.")]
+        public Color MarkLineColor = new Color(0.8f, 0.35f, 1f, 1f);
+        public Color MarkFillColor = new Color(0.55f, 0.1f, 0.9f, 0.4f);
+        public Color FlameColor = new Color(0.65f, 0.2f, 1f, 1f);
+        public Color FlameGlowColor = new Color(0.95f, 0.75f, 1f, 1f);
+        public float MarkLineWidth = 0.12f;
+
+        [Header("Health bar")]
+        public Font NameFont;
+        public Color BarColor = new Color(0.62f, 0.05f, 0.08f);
+        public Color BarLostColor = new Color(1f, 0.8f, 0.7f, 0.9f);
+
+        [Header("Death")]
+        public float DeathDuration = 3f;
+        public float FadeDelay = 0.4f;
+        public float FadeDuration = 2f;
+        public Color ParticleColor = new Color(0.05f, 0.03f, 0.08f, 0.85f);
+        public Color ParticleGlowColor = new Color(0.65f, 0.35f, 1f, 0.9f);
+
+        /// Frames for this phase (2 falls back to 1 when its art is missing).
+        public Sprite[] Idle(int phase) => phase == 2 && Phase2Idle != null && Phase2Idle.Length > 0 ? Phase2Idle : Phase1Idle;
+        public Sprite[] Attack(int phase) => phase == 2 && Phase2Attack != null && Phase2Attack.Length > 0 ? Phase2Attack : Phase1Attack;
+        public Sprite Arm(int phase) => phase == 2 && Phase2Arm != null ? Phase2Arm : Phase1Arm;
+        public bool Phase2HasArt => Phase2Idle != null && Phase2Idle.Length > 0;
+    }
+}

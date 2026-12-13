@@ -74,8 +74,11 @@ namespace Bonedead
             var prev = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, shown);
             float cx = w * 0.5f, cy = h * 0.5f;
-            title.fontSize = Mathf.RoundToInt(56 * k);
-            text.fontSize = Mathf.RoundToInt(20 * k);
+            title.font = c.DeathTitleFont;
+            title.fontStyle = c.DeathTitleFont != null ? FontStyle.Normal : FontStyle.Bold; // fake bold smears a drawn font
+            text.font = c.DeathTextFont;
+            title.fontSize = Mathf.RoundToInt(c.DeathTitleSize * k);
+            text.fontSize = Mathf.RoundToInt(c.DeathTextSize * k);
             GUI.Label(new Rect(0, cy - 120 * k, w, 70 * k), "YOU HAVE FALLEN", title);
             GUI.Label(new Rect(0, cy - 45 * k, w, 30 * k), "Respawn at the last checkpoint with half health. Either of you can press it.", text);
             float bw = 340 * k, bh = 100 * k, gap = 10 * k;

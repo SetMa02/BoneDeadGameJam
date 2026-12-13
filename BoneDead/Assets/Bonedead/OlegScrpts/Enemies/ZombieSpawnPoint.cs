@@ -27,6 +27,7 @@ namespace Bonedead
             SpawnAtArg("-zombieAt", zombie);
             SpawnAtArg("-harpyAt", harpy);
             SpawnAtArg("-witchAt", witch);
+            SpawnAtArg("-bossAt", SessionController.Instance != null ? SessionController.Instance.BossPrefab : null);
         }
 
         static void SpawnAtArg(string flag, Enemy prefab)

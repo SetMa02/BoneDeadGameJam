@@ -74,6 +74,10 @@ MonoBehaviour:
   DeathDrips: 46
   DeathButtonsDelay: 0.4
   RespawnClearTime: 0.6
+  DeathTitleFont: {fileID: 12800000, guid: e7196f5c64c210b48acbc2df3afb1faa, type: 3}
+  DeathTextFont: {fileID: 12800000, guid: e530f16e16e13694298b1b1cbcf2d8c4, type: 3}
+  DeathTitleSize: 56
+  DeathTextSize: 20
   RingHeight: 300
   RingBottomOffset: 4
   RingHealthColor: {r: 0.8, g: 0.06, b: 0.1, a: 1}
