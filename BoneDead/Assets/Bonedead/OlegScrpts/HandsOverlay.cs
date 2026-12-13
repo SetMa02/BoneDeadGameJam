@@ -48,6 +48,10 @@ namespace Bonedead
         [Tooltip("Item position relative to the top-center of the hand image (X toward the screen center; mirrored for the right hand).")]
         public Vector2 ItemOffset = new Vector2(110f, -300f);
 
+        [Header("Healing")]
+        [Tooltip("Green motes rising over the screen while Heal is channelled or a health potion is drunk: how many a second, colour.")]
+        public float HealMotesPerSecond = 70f;
+        public Color HealMoteColor = new Color(0.35f, 1f, 0.45f, 0.9f);
         [Header("Spells over a held book")]
         [Tooltip("The book's spells in a row above the book while it is held: the selected one bright and bigger, the rest dim. " +
                  "Lift: px above the top of the book. Names (for spells without an icon) use UiStyle's font.")]
@@ -109,6 +113,26 @@ namespace Bonedead
             DrawItem(Side.Right, rightItemImage, ref rightMotion);
             DrawSpells(Side.Left, leftItemImage, leftImage);
             DrawSpells(Side.Right, rightItemImage, rightImage);
+            if (fx != null && Healing())
+                for (healMotes += HealMotesPerSecond * Time.deltaTime; healMotes >= 1f; healMotes--) fx.HealMote(HealMoteColor);
+        }
+
+        float healMotes;
+
+        // Either hand channels Heal or drinks a health potion (both synced to both players).
+        public static bool Healing()
+        {
+            var inventory = InventoryNetwork.Instance;
+            if (inventory == null) return false;
+            foreach (var side in new[] { Side.Left, Side.Right })
+            {
+                var action = inventory.ActionOf(side);
+                var spell = inventory.SelectedSpell(side);
+                var def = inventory.HandDef(side);
+                if (action == HandAction.Strike && spell != null && spell.Kind == SpellKind.Heal) return true;
+                if (def != null && def.Kind == ItemKind.HealthPotion && (action == HandAction.Windup || action == HandAction.Strike)) return true;
+            }
+            return false;
         }
 
         /// The hand picture for a held item: the open book while its spell is being cast, else its held-hand picture (or none).

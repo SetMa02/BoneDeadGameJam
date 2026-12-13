@@ -48,6 +48,22 @@ namespace Bonedead
             }
         }
 
+        /// Healing: one soft mote rising from the lower part of the screen, swaying a little and fading.
+        public void HealMote(Color color)
+        {
+            var r = rectTransform.rect;
+            sparks.Add(new Spark
+            {
+                Position = new Vector2(Random.Range(r.xMin, r.xMax), r.yMin + Random.Range(0f, r.height * 0.4f)),
+                Velocity = new Vector2(Random.Range(-15f, 15f), Random.Range(60f, 140f)),
+                Gravity = -40f, // drifts up ever faster
+                Stretch = 0.06f,
+                Life = Random.Range(1f, 1.8f),
+                Size = Random.Range(9f, 18f),
+                Color = Color.Lerp(color, Color.white, Random.Range(0f, 0.5f)),
+            });
+        }
+
         /// Three claw slashes drawn in fast across the screen centre (`angle` in degrees), bleeding a little.
         public void ClawMarks(float angle)
         {

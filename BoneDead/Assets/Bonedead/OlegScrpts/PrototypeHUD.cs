@@ -76,15 +76,9 @@ namespace Bonedead
         {
             var inventory = InventoryNetwork.Instance;
             if (inventory == null) return;
-            bool healing = false;
-            foreach (var side in new[] { Side.Left, Side.Right })
-            {
-                var spell = inventory.SelectedSpell(side);
-                if (spell == null) continue;
-                if (side == session.LocalSide) DrawCombo(spell, Screen.width * 0.5f, Screen.height * 0.5f);
-                healing |= spell.Kind == SpellKind.Heal && inventory.ActionOf(side) == HandAction.Strike;
-            }
-            if (healing) Edge(new Color(0.3f, 1f, 0.4f, 0.3f));
+            var spell = inventory.SelectedSpell(session.LocalSide);
+            if (spell != null) DrawCombo(spell, Screen.width * 0.5f, Screen.height * 0.5f);
+            if (HandsOverlay.Healing()) Edge(new Color(0.3f, 1f, 0.4f, 0.3f)); // same rule as the green motes
         }
 
         // The combo being typed, Helldivers-style, in the centre of the screen: typed keys bright green, a wrong key flashes red.
@@ -142,7 +136,19 @@ namespace Bonedead
                 return;
             }
 
-            GUILayout.BeginArea(new Rect(20, 20, 360, input.CursorReleased ? 330 : 270), GUI.skin.box);
+            if (input.CursorReleased) DrawPauseInfo(body, hud, now, left); // in play the screen stays clean
+
+            if (hud.TurnConflict) GUI.Label(new Rect(0, Screen.height * 0.3f, Screen.width, 50), "TURN CONFLICT", big);
+            else if (hud.StallUntil > now) GUI.Label(new Rect(0, Screen.height * 0.3f, Screen.width, 50), "STALL", big);
+
+            if (showDebug) DrawDebug(body, hud);
+            else GUI.Label(new Rect(20, Screen.height - 30, 200, 24), "F1: debug");
+        }
+
+        // The controls, connection, rhythm and walk mode: only while the cursor is released (Esc).
+        void DrawPauseInfo(SharedBody body, BodyHudState hud, double now, bool left)
+        {
+            GUILayout.BeginArea(new Rect(20, 20, 360, 330), GUI.skin.box);
             GUILayout.Label(left ? "You: LEFT HALF (P1)" : "You: RIGHT HALF (P2)");
             GUILayout.Label(left ? "W/S: step   A: turn left" : "W/S: step   D: turn right");
             GUILayout.Label(left ? "Mouse: move LEFT hand" : "Mouse: move RIGHT hand");
@@ -163,21 +169,12 @@ namespace Bonedead
                 float multiplier = remaining > 0f ? hud.Multiplier : 1f;
                 GUILayout.Label($"Rhythm [{new string('|', Mathf.RoundToInt(remaining * 20)).PadRight(20, '.')}]  speed x{multiplier:0.00}");
             }
-            GUILayout.Label(input.CursorReleased ? "Esc: resume control" : "Esc: release cursor");
-            if (input.CursorReleased && OrnateGui.Button("DISCONNECT", 56f, 22f)) session.Disconnect();
+            GUILayout.Label("Esc: resume control");
+            if (OrnateGui.Button("DISCONNECT", 56f, 22f)) session.Disconnect();
             GUILayout.EndArea();
 
-            if (session.IsHost)
-                DrawWalkMode(new Rect(20, input.CursorReleased ? 360 : 300, 360, 120), hud.TogetherMode, canChange: input.CursorReleased,
-                    input.CursorReleased ? "Click to switch for both players" : "Esc, then click to switch");
-            else
-                DrawWalkMode(new Rect(20, input.CursorReleased ? 360 : 300, 360, 120), hud.TogetherMode, canChange: false, "Only the host can switch it");
-
-            if (hud.TurnConflict) GUI.Label(new Rect(0, Screen.height * 0.3f, Screen.width, 50), "TURN CONFLICT", big);
-            else if (hud.StallUntil > now) GUI.Label(new Rect(0, Screen.height * 0.3f, Screen.width, 50), "STALL", big);
-
-            if (showDebug) DrawDebug(body, hud);
-            else GUI.Label(new Rect(20, Screen.height - 30, 200, 24), "F1: debug");
+            DrawWalkMode(new Rect(20, 360, 360, 120), hud.TogetherMode, canChange: session.IsHost,
+                session.IsHost ? "Click to switch for both players" : "Only the host can switch it");
         }
 
         void DrawDebug(SharedBody body, BodyHudState hud)

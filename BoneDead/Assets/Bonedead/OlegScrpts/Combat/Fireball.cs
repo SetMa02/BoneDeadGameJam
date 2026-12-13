@@ -93,8 +93,10 @@ namespace Bonedead
             }
             foreach (var enemy in new System.Collections.Generic.List<Enemy>(Enemy.All)) // a kill may despawn one
             {
-                if (!enemy.Alive || (enemy.HitPoint - center).magnitude > spell.BlastRadius) continue;
-                if (ZombieAttack.Reach(center, enemy.HitPoint, spell.BlastRadius, mask, null, enemy.Body) != null) continue; // behind a wall
+                if (!enemy.Alive) continue;
+                Vector3 aim = enemy.AimPoint(center); // the boss: nearest point of its body, not its high centre
+                if ((aim - center).magnitude > spell.BlastRadius) continue;
+                if (ZombieAttack.Reach(center, aim, spell.BlastRadius, mask, null, enemy.Body) != null) continue; // behind a wall
                 enemy.TakeDamage(spell.BlastDamage, source);
                 hitCount++;
             }

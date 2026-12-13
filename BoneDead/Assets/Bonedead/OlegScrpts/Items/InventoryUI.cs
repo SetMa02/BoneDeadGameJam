@@ -98,9 +98,10 @@ namespace Bonedead
         {
             if (white != null) return;
             white = Texture2D.whiteTexture;
-            prompt = new GUIStyle(GUI.skin.label) { fontSize = 22, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-            small = new GUIStyle(GUI.skin.label) { fontSize = 13, alignment = TextAnchor.UpperCenter, fontStyle = FontStyle.Bold, wordWrap = true };
-            center = new GUIStyle(GUI.skin.label) { fontSize = 15, alignment = TextAnchor.UpperCenter, wordWrap = true };
+            var font = UiStyle.Get != null ? UiStyle.Get.Font : null; // Mercha, like the rest of the UI (null: default)
+            prompt = new GUIStyle(GUI.skin.label) { font = font, fontSize = 22, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            small = new GUIStyle(GUI.skin.label) { font = font, fontSize = 13, alignment = TextAnchor.UpperCenter, fontStyle = FontStyle.Bold, wordWrap = true };
+            center = new GUIStyle(GUI.skin.label) { font = font, fontSize = 15, alignment = TextAnchor.UpperCenter, wordWrap = true };
         }
 
         void DrawPrompt(InventoryNetwork inventory)
