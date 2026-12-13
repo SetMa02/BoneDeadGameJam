@@ -596,20 +596,27 @@ namespace Bonedead.EditorTools
                 var files = Directory.GetFiles(folder, "*.png").Select(f => f.Replace('\\', '/')).OrderBy(f => f).ToArray();
                 if (files.Length == 0) continue;
                 Sprite Import(string f) => ImportSprite(f, BossPixelsPerUnit, BossPivot);
-                var arm = files.FirstOrDefault(f => Path.GetFileName(f).ToUpperInvariant().Contains("ARM"));
+                string Named(string part) => files.FirstOrDefault(f => Path.GetFileName(f).ToUpperInvariant().Contains(part));
+                var arm = Named("ARM");
+                var hurt = Named("HURT");
+                var death = Named("DEATH");
                 var attack = files.Where(f => f != arm && Path.GetFileName(f).ToUpperInvariant().Contains("ATTACK")).Select(Import).ToArray();
-                var idle = files.Where(f => f != arm && !Path.GetFileName(f).ToUpperInvariant().Contains("ATTACK")).Select(Import).ToArray();
+                var idle = files.Where(f => f != arm && f != hurt && f != death && !Path.GetFileName(f).ToUpperInvariant().Contains("ATTACK")).Select(Import).ToArray();
                 if (phase == 1)
                 {
                     if (c.Phase1Idle == null || c.Phase1Idle.Length == 0) c.Phase1Idle = idle;
                     if (c.Phase1Attack == null || c.Phase1Attack.Length == 0) c.Phase1Attack = attack;
                     if (c.Phase1Arm == null && arm != null) c.Phase1Arm = Import(arm);
+                    if (c.Phase1Hurt == null && hurt != null) c.Phase1Hurt = Import(hurt);
+                    if (c.Phase1Death == null && death != null) c.Phase1Death = Import(death);
                 }
                 else
                 {
                     if (c.Phase2Idle == null || c.Phase2Idle.Length == 0) c.Phase2Idle = idle;
                     if (c.Phase2Attack == null || c.Phase2Attack.Length == 0) c.Phase2Attack = attack;
                     if (c.Phase2Arm == null && arm != null) c.Phase2Arm = Import(arm);
+                    if (c.Phase2Hurt == null && hurt != null) c.Phase2Hurt = Import(hurt);
+                    if (c.Phase2Death == null && death != null) c.Phase2Death = Import(death);
                 }
             }
             if (c.NameFont == null) c.NameFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/Nemo Nightmares.ttf");
@@ -640,6 +647,11 @@ namespace Bonedead.EditorTools
             arm.sharedMaterial = SpriteUnlitMaterial();
             arm.sortingOrder = 1;
             arm.enabled = false;
+            var silhouette = new GameObject("Silhouette").AddComponent<SpriteRenderer>(); // dying: darkens into it
+            silhouette.transform.SetParent(picture.transform, false);
+            silhouette.sharedMaterial = SpriteUnlitMaterial();
+            silhouette.sortingOrder = 2;
+            silhouette.enabled = false;
 
             var ash = new GameObject("DeathAsh").AddComponent<ParticleSystem>();
             ash.transform.SetParent(go.transform, false);
@@ -650,7 +662,7 @@ namespace Bonedead.EditorTools
 
             var ai = go.AddComponent<BossAI>();
             SetRefs(ai, ("config", config), ("hitPoint", hitPoint));
-            SetRefs(go.AddComponent<BossView>(), ("ai", ai), ("picture", picture), ("arm", arm), ("deathParticles", ash),
+            SetRefs(go.AddComponent<BossView>(), ("ai", ai), ("picture", picture), ("arm", arm), ("silhouette", silhouette), ("deathParticles", ash),
                 ("markMaterial", MarkMaterial()), ("particleMaterial", AshMaterial()));
             var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{EnemiesFolder}/Boss.prefab");
             Object.DestroyImmediate(go);

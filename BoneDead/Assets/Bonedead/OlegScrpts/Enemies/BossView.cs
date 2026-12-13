@@ -10,7 +10,7 @@ namespace Bonedead
     public class BossView : MonoBehaviour
     {
         [SerializeField] BossAI ai;
-        [SerializeField] SpriteRenderer picture, arm;
+        [SerializeField] SpriteRenderer picture, arm, silhouette;
         [SerializeField] ParticleSystem deathParticles;
         [Tooltip("Unlit material for the floor marks; and the soft-dot material for the purple particles.")]
         [SerializeField] Material markMaterial, particleMaterial;
@@ -74,29 +74,44 @@ namespace Bonedead
         {
             int phase = Mathf.Max(1, (int)s.Phase);
             bool casting = s.State == BossState.Cross || s.State == BossState.Circles;
+            bool dead = s.State == BossState.Death;
+            float hurtAge = (float)(now - (s.HurtUntil - config.HurtDuration));
+            bool hurt = dead || hurtAge < config.HurtDuration;
             var frames = casting ? config.Attack(phase) : config.Idle(phase);
-            if (frames != null && frames.Length > 0)
+            if (hurt && config.Hurt(phase) != null) picture.sprite = config.Hurt(phase);
+            else if (frames != null && frames.Length > 0)
                 picture.sprite = frames[(int)((float)now * (casting ? config.AttackFrameRate : config.IdleFrameRate)) % frames.Length];
             arm.sprite = config.Arm(phase);
-            arm.enabled = casting && arm.sprite != null;
+            arm.enabled = casting && !hurt && arm.sprite != null;
             float pulse = 0.5f + 0.5f * Mathf.Sin((float)now * 10f);
             arm.color = Color.Lerp(Color.white, config.ArmGlow, pulse);
 
             var body = SharedBody.Instance;
             Vector3 viewer = body != null ? body.Head.position : transform.position - transform.forward;
-            float squash = ZombiePose.Recoil((float)(now - (s.HurtUntil - config.HurtDuration)), config.HurtSquash);
+            float squash = ZombiePose.Recoil(hurtAge, config.HurtSquash);
+            // Shake: a short jolt on a hit, a long dying tremble at death.
+            float shake = dead ? config.DeathShake * (1f - Mathf.Clamp01(age / (config.FadeDelay + config.FadeDuration)))
+                               : config.HurtShake * (1f - Mathf.Clamp01(hurtAge / config.HurtDuration));
             var sprite = picture.sprite;
             float size = config.PictureScale * (sprite != null ? sprite.pixelsPerUnit / config.PixelsPerMeter : 1f);
             Vector3 at = transform.position + Vector3.up * (sprite != null ? sprite.pivot.y / sprite.pixelsPerUnit * size * (1f - squash) : 0f);
-            picture.transform.SetPositionAndRotation(at, ZombiePose.Billboard(at, viewer, 0f));
+            var facing = ZombiePose.Billboard(at, viewer, 0f);
+            at += facing * new Vector3(Mathf.Sin((float)now * 63f), 0.4f * Mathf.Sin((float)now * 47f), 0f) * shake;
+            picture.transform.SetPositionAndRotation(at, facing);
             picture.transform.localScale = size * new Vector3(1f + squash, 1f - squash, 1f);
 
             var tint = phase == 2 && !config.Phase2HasArt ? config.Phase2Tint : Color.white;
-            if (s.State == BossState.Death)
+            if (hurt && !dead) tint = Color.Lerp(config.HurtFlashColor, tint, Mathf.Clamp01(hurtAge / config.HurtDuration));
+            silhouette.enabled = dead;
+            if (dead)
             {
                 if (!deathPlayed) PlayDeath(age);
-                tint.a = 1f - Mathf.Clamp01((age - config.FadeDelay) / Mathf.Max(0.01f, config.FadeDuration));
-                arm.enabled = false;
+                float dark = Mathf.Clamp01(age / Mathf.Max(0.01f, config.DeathDarkenTime));
+                float alpha = 1f - Mathf.Clamp01((age - config.FadeDelay) / Mathf.Max(0.01f, config.FadeDuration));
+                silhouette.sprite = config.DeathFrame(phase);
+                if (silhouette.sprite == null) tint = Color.Lerp(tint, Color.black, dark); // no silhouette art: darken the picture
+                silhouette.color = new Color(1f, 1f, 1f, dark * alpha);
+                tint.a = alpha;
             }
             picture.color = tint;
             if (logFrames && sprite != null && sprite != logged)
@@ -217,11 +232,25 @@ namespace Bonedead
         void PlayDeath(float age)
         {
             deathPlayed = true;
-            if (deathParticles == null || age > config.DeathDuration) return;
-            var emission = deathParticles.emission;
-            emission.rateOverTime = 400f;
-            deathParticles.Play();
+            if (age > config.DeathDuration) return; // joined late: it is already gone
+            if (age < 0.3f)
+                for (int i = 0; i < 400; i++) // the death cry: purple sparks bursting out of the body
+                {
+                    var dir = Random.onUnitSphere;
+                    dir.y = Mathf.Abs(dir.y);
+                    Emit(transform.position + Vector3.up * 2.2f + Random.insideUnitSphere * 1.5f, dir * Random.Range(2f, 7f),
+                        Random.Range(0.5f, 1.3f), Random.Range(0.15f, 0.45f));
+                }
+            Invoke(nameof(StartAsh), Mathf.Max(0f, config.FadeDelay - age));
             Invoke(nameof(StopEmitting), Mathf.Max(0f, config.FadeDelay + config.FadeDuration - age));
+        }
+
+        void StartAsh()
+        {
+            if (deathParticles == null) return;
+            var emission = deathParticles.emission;
+            emission.rateOverTime = 500f;
+            deathParticles.Play();
         }
 
         void StopEmitting()

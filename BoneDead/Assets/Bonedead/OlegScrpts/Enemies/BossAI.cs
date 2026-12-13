@@ -83,9 +83,28 @@ namespace Bonedead
             return died;
         }
 
+        // shortcut: test aid "-bossHits damage,seconds" hurts it on a timer (no input in automated runs); remove after the jam.
+        static readonly Vector2 testHits = TestHitsArg();
+        double nextTestHit = double.MaxValue;
+
+        static Vector2 TestHitsArg()
+        {
+            var args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, "-bossHits");
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var parts = i >= 0 && i + 1 < args.Length ? args[i + 1].Split(',') : new string[0];
+            return parts.Length == 2 && float.TryParse(parts[0], System.Globalization.NumberStyles.Float, inv, out float d)
+                                     && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, inv, out float t) ? new Vector2(d, t) : Vector2.zero;
+        }
+
         void Update()
         {
             if (!IsServer || !IsSpawned || brain == null || !brain.Alive) return;
+            if (testHits.y > 0f)
+            {
+                if (nextTestHit == double.MaxValue) nextTestHit = Now + testHits.y;
+                if (Now >= nextTestHit) { nextTestHit += testHits.y; if (TakeDamage(testHits.x, "test")) return; }
+            }
             var chimera = SharedBody.Instance;
             bool hasTarget = chimera != null && chimera.IsSpawned && chimera.SessionActive && !(ChimeraHealth.Instance != null && ChimeraHealth.Instance.Dead);
             Vector3 feet = hasTarget ? chimera.transform.position : Vector3.zero;

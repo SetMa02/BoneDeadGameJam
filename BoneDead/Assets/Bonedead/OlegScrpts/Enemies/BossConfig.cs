@@ -50,16 +50,20 @@ namespace Bonedead
         [Tooltip("Idle loop and the casting frames of each phase. Empty phase-2 lists: phase-1 frames tinted Phase2Tint.")]
         public Sprite[] Phase1Idle, Phase1Attack;
         public Sprite Phase1Arm;
+        [Tooltip("Flinch frame on a hit and in the death throes; the black silhouette it darkens into when dying.")]
+        public Sprite Phase1Hurt, Phase1Death;
         public Sprite[] Phase2Idle, Phase2Attack;
-        public Sprite Phase2Arm;
+        public Sprite Phase2Arm, Phase2Hurt, Phase2Death;
         public Color Phase2Tint = new Color(1f, 0.62f, 0.75f);
         public float IdleFrameRate = 4f, AttackFrameRate = 3f;
         [Tooltip("Pixels of the frames per metre in the world, and an extra scale.")]
         public float PixelsPerMeter = 500f;
         public float PictureScale = 1.8f;
-        [Tooltip("Squash on a hit, springing back.")]
+        [Tooltip("On a hit: the flinch frame for HurtDuration s, squash springing back, a shake (m) and a flash of this colour.")]
         public float HurtSquash = 0.08f;
-        public float HurtDuration = 0.3f;
+        public float HurtDuration = 0.35f;
+        public float HurtShake = 0.08f;
+        public Color HurtFlashColor = new Color(1f, 0.45f, 0.5f);
         [Tooltip("The casting arm glows in this colour, pulsing.")]
         public Color ArmGlow = new Color(0.8f, 0.45f, 1f);
         [Tooltip("Floor marks: outline, fill (alpha grows as the strike nears) and the flames / burst.")]
@@ -75,9 +79,13 @@ namespace Bonedead
         public Color BarLostColor = new Color(1f, 0.8f, 0.7f, 0.9f);
 
         [Header("Death")]
-        public float DeathDuration = 3f;
-        public float FadeDelay = 0.4f;
+        [Tooltip("Death throes: the flinch frame shaking (m), darkening into the silhouette over DeathDarkenTime s; " +
+                 "then, after FadeDelay s, it crumbles to ash over FadeDuration s. Gone from the server after DeathDuration s.")]
+        public float DeathShake = 0.18f;
+        public float DeathDarkenTime = 1.2f;
+        public float FadeDelay = 1.6f;
         public float FadeDuration = 2f;
+        public float DeathDuration = 4f;
         public Color ParticleColor = new Color(0.05f, 0.03f, 0.08f, 0.85f);
         public Color ParticleGlowColor = new Color(0.65f, 0.35f, 1f, 0.9f);
 
@@ -85,6 +93,8 @@ namespace Bonedead
         public Sprite[] Idle(int phase) => phase == 2 && Phase2Idle != null && Phase2Idle.Length > 0 ? Phase2Idle : Phase1Idle;
         public Sprite[] Attack(int phase) => phase == 2 && Phase2Attack != null && Phase2Attack.Length > 0 ? Phase2Attack : Phase1Attack;
         public Sprite Arm(int phase) => phase == 2 && Phase2Arm != null ? Phase2Arm : Phase1Arm;
+        public Sprite Hurt(int phase) => phase == 2 && Phase2Hurt != null ? Phase2Hurt : Phase1Hurt;
+        public Sprite DeathFrame(int phase) => phase == 2 && Phase2Death != null ? Phase2Death : Phase1Death;
         public bool Phase2HasArt => Phase2Idle != null && Phase2Idle.Length > 0;
     }
 }
