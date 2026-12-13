@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: ZombieConfig
   m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.ZombieConfig
   Health: 100
-  DetectionRadius: 10
+  DetectionRadius: 5
   LoseTargetRadius: 18
   MovementSpeed: 1.5
   AttackRange: 1.8
