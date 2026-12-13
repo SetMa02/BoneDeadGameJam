@@ -48,6 +48,8 @@ namespace Bonedead
         public BossConfig Config => config;
         public override bool Alive => Net.Value.State != BossState.Death;
         public override Collider Body => body;
+        // Its centre is deep inside a big body, out of a sword's reach: swords reach for the nearest point of the body.
+        public override Vector3 AimPoint(Vector3 from) => body != null && body.enabled ? body.ClosestPoint(from) : HitPoint;
         double Now => NetworkManager.ServerTime.Time;
 
                 /// Within ArenaRadius and on the boss's side of all its fog walls (BossFogWall).

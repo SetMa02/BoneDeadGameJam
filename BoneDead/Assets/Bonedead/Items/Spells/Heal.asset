@@ -17,12 +17,16 @@ MonoBehaviour:
   ManaCost: 60
   CastTime: 0.5
   Color: {r: 0.3, g: 1, b: 0.4, a: 1}
+  Icon: {fileID: 21300000, guid: 67cfcc2ede8e17a4c8943e697216cdfe, type: 2}
   Combo: DUDU
   ProjectileSpeed: 9
   ProjectileRange: 25
   ProjectileRadius: 0.15
   BlastRadius: 2.5
   BlastDamage: 60
+  HomingTurnRate: 150
+  HomingRange: 14
+  HomingConeAngle: 75
   BarrierAmount: 60
   BarrierDuration: 12
   HealAmount: 40

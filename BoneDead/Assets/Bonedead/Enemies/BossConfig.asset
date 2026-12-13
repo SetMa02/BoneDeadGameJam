@@ -25,9 +25,9 @@ MonoBehaviour:
   CrossTurn: 45
   CrossDamage: 30
   CircleCount: 3
-  CircleInterval: 1.5
-  CircleRadius: 2.2
-  CircleWarnTime: 2
+  CircleInterval: 2.2
+  CircleRadius: 3.5
+  CircleWarnTime: 2.8
   CircleBurnTime: 1.2
   CircleDamage: 25
   Phase1Idle:

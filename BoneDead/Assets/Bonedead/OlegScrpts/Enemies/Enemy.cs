@@ -13,6 +13,8 @@ namespace Bonedead
         [SerializeField] protected Transform hitPoint;
 
         public Vector3 HitPoint => hitPoint.position;
+        /// Where a sword swung from `from` is measured to (reach, cone, line): the hit point; big enemies override it.
+        public virtual Vector3 AimPoint(Vector3 from) => HitPoint;
         public abstract bool Alive { get; }
         /// The collider that blocks sight lines to this enemy and that fireballs hit.
         public abstract Collider Body { get; }

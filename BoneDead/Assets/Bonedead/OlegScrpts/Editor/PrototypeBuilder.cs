@@ -151,6 +151,7 @@ namespace Bonedead.EditorTools
             {
                 var spell = LoadOrCreate<SpellConfig>($"{ItemsFolder}/Spells/{name}.asset", out bool created);
                 if (string.IsNullOrEmpty(spell.Combo)) { spell.Combo = combo; EditorUtility.SetDirty(spell); } // older assets had none
+                if (spell.Icon == null && CroppedIcon(name) is Sprite icon) { spell.Icon = icon; EditorUtility.SetDirty(spell); }
                 if (!created) return spell;
                 spell.Kind = kind;
                 spell.DisplayName = ObjectNames.NicifyVariableName(name);
@@ -1337,15 +1338,31 @@ namespace Bonedead.EditorTools
             for (int i = 0; i < save; i++)
             {
                 string path = $"{HandsFolder}/Cropped/{names[i]}.asset";
-                var sprite = Sprite.Create(full[i].texture, crop, new Vector2(0.5f, 0.5f), full[i].pixelsPerUnit);
-                sprite.name = names[i];
-                var existing = AssetDatabase.LoadAssetAtPath<Sprite>(path);
-                if (existing == null) { AssetDatabase.CreateAsset(sprite, path); result[i] = sprite; continue; }
-                EditorUtility.CopySerialized(sprite, existing);
-                EditorUtility.SetDirty(existing);
-                result[i] = existing;
+                result[i] = SaveSprite(Sprite.Create(full[i].texture, crop, new Vector2(0.5f, 0.5f), full[i].pixelsPerUnit), names[i], path);
             }
             return result;
+        }
+
+        // A sprite made in code, as an asset (updated in place, so references to it keep working).
+        static Sprite SaveSprite(Sprite sprite, string name, string path)
+        {
+            sprite.name = name;
+            var existing = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            if (existing == null) { AssetDatabase.CreateAsset(sprite, path); return sprite; }
+            EditorUtility.CopySerialized(sprite, existing);
+            EditorUtility.SetDirty(existing);
+            return existing;
+        }
+
+        /// A spell icon (Art/UI/Spells/<spell>.png) cut to its opaque part, so all icons line up by size.
+        static Sprite CroppedIcon(string name)
+        {
+            string png = $"{Root}/Art/UI/Spells/{name}.png";
+            if (!File.Exists(png)) return null;
+            var full = ImportArt(png);
+            Directory.CreateDirectory($"{Root}/Art/UI/Spells/Cropped");
+            return SaveSprite(Sprite.Create(full.texture, OpaqueRect(png, full.texture.width), new Vector2(0.5f, 0.5f), full.pixelsPerUnit),
+                name, $"{Root}/Art/UI/Spells/Cropped/{name}.asset");
         }
 
         /// The opaque part of a PNG, in the pixels of its imported texture (which may be scaled down to the max size).

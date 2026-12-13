@@ -288,11 +288,11 @@ namespace Bonedead
             foreach (var enemy in Enemy.All)
             {
                 if (!enemy.Alive) continue;
-                Vector3 to = enemy.HitPoint - head;
+                Vector3 aim = enemy.AimPoint(head), to = aim - head;
                 float distance = to.magnitude;
                 if (distance > sword.Reach || distance >= best) continue;
                 if (Vector3.Angle(forward, Vector3.ProjectOnPlane(to, Vector3.up)) > sword.ConeAngle) continue;
-                if (ZombieAttack.Reach(head, enemy.HitPoint, sword.Reach, config.ObstacleLayers, bodyCollider, enemy.Body) != null) continue;
+                if (ZombieAttack.Reach(head, aim, sword.Reach, config.ObstacleLayers, bodyCollider, enemy.Body) != null) continue;
                 best = distance;
                 target = enemy;
             }

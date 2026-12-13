@@ -26,7 +26,7 @@ MonoBehaviour:
   CastHandRight: {fileID: 0}
   HeldBlockCenterLeft: {x: 0.545, y: 0.59}
   HeldBlockCenterRight: {x: 0.44, y: 0.515}
-  HeldBlockRadius: 0.35
+  HeldBlockRadius: 0.5
   HeldTipLeft: {x: 0.98, y: 0.95}
   HeldGuardLeft: {x: 0.37, y: 0.78}
   HeldTipRight: {x: 0.02, y: 0.95}

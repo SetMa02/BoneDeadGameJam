@@ -38,7 +38,7 @@ namespace Bonedead
         [Tooltip("Same in the right held-hand picture.")]
         public Vector2 HeldBlockCenterRight = new Vector2(0.44f, 0.515f);
         [Tooltip("Shield: radius of that circle as a share of the picture's height.")]
-        public float HeldBlockRadius = 0.35f;
+        public float HeldBlockRadius = 0.5f;
         [Tooltip("A sword in a held-hand picture: blade tip and guard in that picture (0..1, from its bottom-left). The swing trail runs between them.")]
         public Vector2 HeldTipLeft = new Vector2(0.98f, 0.95f);
         public Vector2 HeldGuardLeft = new Vector2(0.37f, 0.78f);

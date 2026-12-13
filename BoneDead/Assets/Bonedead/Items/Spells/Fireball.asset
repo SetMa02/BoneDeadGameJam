@@ -17,6 +17,7 @@ MonoBehaviour:
   ManaCost: 40
   CastTime: 0.6
   Color: {r: 1, g: 0.5, b: 0.1, a: 1}
+  Icon: {fileID: 21300000, guid: 2ff9bb798b7004e43bbf1dbbb3ced462, type: 2}
   Combo: DRRU
   ProjectileSpeed: 9
   ProjectileRange: 25

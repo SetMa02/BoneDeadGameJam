@@ -17,6 +17,8 @@ namespace Bonedead
         public float CastTime = 0.6f;
         [Tooltip("Tint of the book while this spell is cast (and its HUD name).")]
         public Color Color = Color.white;
+        [Tooltip("Shown over the book while it is held (the selected spell bright and bigger).")]
+        public Sprite Icon;
         [Tooltip("Keys to type while holding LMB: U D L R (W S A D or arrows). Empty: LMB casts at once.")]
         public string Combo = "";
 

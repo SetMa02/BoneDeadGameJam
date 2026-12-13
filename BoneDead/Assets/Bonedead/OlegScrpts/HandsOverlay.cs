@@ -49,13 +49,15 @@ namespace Bonedead
         public Vector2 ItemOffset = new Vector2(110f, -300f);
 
         [Header("Spells over a held book")]
-        [Tooltip("The book's spells in a row above the book while it is held; the selected one in its own colour and bigger. " +
-                 "Lift: px above the top of the book. Font: UiStyle's.")]
+        [Tooltip("The book's spells in a row above the book while it is held: the selected one bright and bigger, the rest dim. " +
+                 "Lift: px above the top of the book. Names (for spells without an icon) use UiStyle's font.")]
         public float SpellsLift = 14f;
+        [Tooltip("Height of a spell's icon (SpellConfig > Icon); a spell without one shows its name instead.")]
+        public float SpellsIconSize = 90f;
         public int SpellsFontSize = 26;
-        public float SpellsGap = 26f;
+        public float SpellsGap = 14f;
         public float SpellsSelectedScale = 1.3f;
-        public Color SpellsIdleColor = new Color(1f, 1f, 1f, 0.45f);
+        public Color SpellsIdleColor = new Color(1f, 1f, 1f, 0.6f);
         [Tooltip("The selected spell when there is not enough mana for it.")]
         public Color SpellsNoManaColor = new Color(0.55f, 0.45f, 0.5f, 0.8f);
 
@@ -127,7 +129,9 @@ namespace Bonedead
             return HandsNetwork.Instance != null && HandsNetwork.Instance.BookOpen(side);
         }
 
-        readonly Text[][] spellTexts = new Text[2][];
+        // Per hand: one entry per spell of the book - its icon, or its name when it has none.
+        struct SpellEntry { public Image Icon; public Text Name; }
+        readonly SpellEntry[][] spellEntries = new SpellEntry[2][];
 
         // A row of the book's spells above the visible book (its item picture, or the open book in the hand picture).
         void DrawSpells(Side side, Image item, Image hand)
@@ -135,14 +139,15 @@ namespace Bonedead
             var inventory = InventoryNetwork.Instance;
             var spells = inventory != null && !sixSeven ? inventory.BookSpells(side) : null;
             int n = spells?.Length ?? 0, s = side == Side.Left ? 0 : 1;
-            var texts = spellTexts[s] ??= new Text[0];
-            if (texts.Length < n)
+            var entries = spellEntries[s] ??= new SpellEntry[0];
+            if (entries.Length < n)
             {
-                System.Array.Resize(ref texts, n);
-                for (int i = 0; i < n; i++) if (texts[i] == null) texts[i] = SpellText($"{side}Spell{i}");
-                spellTexts[s] = texts;
+                System.Array.Resize(ref entries, n);
+                for (int i = 0; i < n; i++)
+                    if (entries[i].Name == null) entries[i] = new SpellEntry { Icon = SpellIcon($"{side}SpellIcon{i}"), Name = SpellText($"{side}Spell{i}") };
+                spellEntries[s] = entries;
             }
-            for (int i = n; i < texts.Length; i++) texts[i].enabled = false;
+            for (int i = n; i < entries.Length; i++) entries[i].Icon.enabled = entries[i].Name.enabled = false;
             if (n == 0) return;
 
             var rect = (item.enabled ? item : hand).rectTransform;
@@ -150,30 +155,60 @@ namespace Bonedead
             Vector2 top = fx.rectTransform.InverseTransformPoint(rect.TransformPoint(new Vector2(r.center.x, r.yMax)));
             int selected = inventory.SelectedSpellIndex(side);
             float width = 0f;
+            var widths = new float[n];
             for (int i = 0; i < n; i++)
             {
-                var t = texts[i];
-                t.enabled = true;
-                t.font = UiStyle.Get != null && UiStyle.Get.Font != null ? UiStyle.Get.Font : t.font;
-                t.fontSize = SpellsFontSize;
-                t.text = spells[i].DisplayName;
+                var e = entries[i];
+                var icon = spells[i].Icon;
                 bool noMana = ChimeraHealth.Instance != null && ChimeraHealth.Instance.Mana.Value < spells[i].ManaCost;
-                t.color = i != selected ? SpellsIdleColor : noMana ? SpellsNoManaColor : spells[i].Color;
+                Color tint = i != selected ? SpellsIdleColor : noMana ? SpellsNoManaColor : icon != null ? Color.white : spells[i].Color;
                 float scale = i == selected ? SpellsSelectedScale : 1f;
-                t.rectTransform.localScale = Vector3.one * scale;
-                t.rectTransform.sizeDelta = new Vector2(t.preferredWidth, t.preferredHeight);
-                width += t.preferredWidth * scale + (i > 0 ? SpellsGap : 0f);
+                e.Icon.enabled = icon != null;
+                e.Name.enabled = icon == null;
+                RectTransform shown;
+                if (icon != null)
+                {
+                    e.Icon.sprite = icon;
+                    e.Icon.color = tint;
+                    shown = e.Icon.rectTransform;
+                    shown.sizeDelta = new Vector2(SpellsIconSize * icon.rect.width / icon.rect.height, SpellsIconSize);
+                }
+                else
+                {
+                    var t = e.Name;
+                    t.font = UiStyle.Get != null && UiStyle.Get.Font != null ? UiStyle.Get.Font : t.font;
+                    t.fontSize = SpellsFontSize;
+                    t.text = spells[i].DisplayName;
+                    t.color = tint;
+                    shown = t.rectTransform;
+                    shown.sizeDelta = new Vector2(t.preferredWidth, t.preferredHeight);
+                }
+                shown.localScale = Vector3.one * scale;
+                widths[i] = shown.sizeDelta.x * scale;
+                width += widths[i] + (i > 0 ? SpellsGap : 0f);
             }
             // Kept on screen: the row is wider than a book in the corner.
             var bounds = ((RectTransform)handsRoot.transform).rect;
             float x = Mathf.Clamp(top.x - width * 0.5f, bounds.xMin + 20f, bounds.xMax - 20f - width);
             for (int i = 0; i < n; i++)
             {
-                var t = texts[i].rectTransform;
-                float w = texts[i].preferredWidth * t.localScale.x;
-                t.anchoredPosition = new Vector2(x + w * 0.5f, top.y + SpellsLift);
-                x += w + SpellsGap;
+                var shown = entries[i].Icon.enabled ? entries[i].Icon.rectTransform : entries[i].Name.rectTransform;
+                shown.anchoredPosition = new Vector2(x + widths[i] * 0.5f, top.y + SpellsLift);
+                x += widths[i] + SpellsGap;
             }
+        }
+
+        Image SpellIcon(string name)
+        {
+            var image = new GameObject(name, typeof(RectTransform)).AddComponent<Image>();
+            image.raycastTarget = false;
+            image.preserveAspect = true;
+            var rect = image.rectTransform;
+            rect.SetParent(handsRoot.transform, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0f);
+            rect.SetSiblingIndex(fx.rectTransform.GetSiblingIndex()); // over the hands, under the sparks
+            return image;
         }
 
         Text SpellText(string name)

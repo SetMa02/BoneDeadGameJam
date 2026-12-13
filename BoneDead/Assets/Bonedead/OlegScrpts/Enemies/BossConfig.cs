@@ -40,10 +40,10 @@ namespace Bonedead
         [Header("Circle attack")]
         [Tooltip("How many circles, dropped where the chimera stands, this many seconds apart.")]
         public int CircleCount = 3;
-        public float CircleInterval = 1.5f;
+        public float CircleInterval = 2.2f;
         [Tooltip("Radius of a circle (m) and seconds from its appearing to bursting into flame.")]
-        public float CircleRadius = 2.2f;
-        public float CircleWarnTime = 2f;
+        public float CircleRadius = 3.5f;
+        public float CircleWarnTime = 2.8f;
         [Tooltip("How long the purple flames burn after the burst (damage is dealt once, at the burst).")]
         public float CircleBurnTime = 1.2f;
         public float CircleDamage = 25f;
