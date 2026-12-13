@@ -23895,6 +23895,51 @@ MonoBehaviour:
   m_ShadowLayerMask: 1
   m_RenderingLayers: 1
   m_ShadowRenderingLayers: 1
+--- !u!1 &129419033
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 129419034}
+  - component: {fileID: 129419035}
+  m_Layer: 0
+  m_Name: WitchSpawn (1)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &129419034
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 129419033}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 57.98, y: 3, z: -5.59}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1722022553}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &129419035
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 129419033}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ade3feb33cf48404bbe548ef5de903b2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.ZombieSpawnPoint
+  Prefab: {fileID: 183446663561963627, guid: 816c9c706ee506740905c234866b79ec, type: 3}
 --- !u!1 &130094951
 GameObject:
   m_ObjectHideFlags: 0
@@ -37998,6 +38043,51 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 209857633}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &210468732
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 210468733}
+  - component: {fileID: 210468734}
+  m_Layer: 0
+  m_Name: WitchSpawn (2)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &210468733
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 210468732}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 57.98, y: 3, z: -12.63}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1722022553}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &210468734
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 210468732}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ade3feb33cf48404bbe548ef5de903b2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Bonedead.Runtime::Bonedead.ZombieSpawnPoint
+  Prefab: {fileID: 183446663561963627, guid: 816c9c706ee506740905c234866b79ec, type: 3}
 --- !u!1 &211178821
 GameObject:
   m_ObjectHideFlags: 0
@@ -128973,6 +129063,68 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 716634100}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1001 &717261064
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1722022553}
+    m_Modifications:
+    - target: {fileID: 334151714210122822, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_Name
+      value: ZombieSpawn_Corridor (6)
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -47.752
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 3.43424
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 14.831
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.99616516
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.0874931
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 10.039
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+--- !u!4 &717261065 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+  m_PrefabInstance: {fileID: 717261064}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &717832585
 GameObject:
   m_ObjectHideFlags: 0
@@ -268599,6 +268751,68 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1507091880}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1001 &1508061403
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1722022553}
+    m_Modifications:
+    - target: {fileID: 334151714210122822, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_Name
+      value: ZombieSpawn_Corridor (7)
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -47.752
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 3.43424
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 26.74
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.99616516
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.0874931
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 10.039
+      objectReference: {fileID: 0}
+    - target: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+--- !u!4 &1508061404 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7297219191565602187, guid: 3a2d47a9a05a95f42a9acfb82b747a14, type: 3}
+  m_PrefabInstance: {fileID: 1508061403}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1509757849
 GameObject:
   m_ObjectHideFlags: 0
@@ -302705,12 +302919,16 @@ Transform:
   - {fileID: 2020220531}
   - {fileID: 267069037}
   - {fileID: 35558343}
+  - {fileID: 717261065}
+  - {fileID: 1508061404}
   - {fileID: 798090771}
   - {fileID: 1462264205}
   - {fileID: 647327141}
   - {fileID: 1826330876}
   - {fileID: 1950477704}
   - {fileID: 1789943731}
+  - {fileID: 129419034}
+  - {fileID: 210468733}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1722210514
@@ -306241,7 +306459,7 @@ MonoBehaviour:
     Address: 127.0.0.1
     Port: 7777
     WebSocketPath: /
-    ServerListenAddress: 
+    ServerListenAddress: 127.0.0.1
     ClientBindPort: 0
   DebugSimulator:
     PacketDelayMS: 0
@@ -380872,7 +381090,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6066999667498997973, guid: 4b7a45671fe19994fa99cf363bcdabcf, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 110.43024
+      value: 97.511
       objectReference: {fileID: 0}
     - target: {fileID: 6066999667498997973, guid: 4b7a45671fe19994fa99cf363bcdabcf, type: 3}
       propertyPath: m_LocalPosition.y
