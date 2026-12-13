@@ -50,6 +50,7 @@ namespace Bonedead.EditorTools
             var bossPrefab = CreateBossPrefab(CreateBossConfig());
             CreateFogWallPrefab();
             CreateCheckpointPrefab();
+            CreateKillZonePrefab();
             CreateScene(bodyPrefab, zombiePrefab, harpyPrefab, witchPrefab, mats);
             InstallIntoMainScene(bodyPrefab, witchPrefab);
             CreateMainMenuOnce();
@@ -764,7 +765,21 @@ namespace Bonedead.EditorTools
             Object.DestroyImmediate(go);
         }
 
-        // Soft round dot for the ash, drawn with the unlit sprite shader (alpha blended, vertex colour).
+        /// Assets/Bonedead/KillZone.prefab to drop under holes in the floor: a 6 x 2 x 6 m trigger box.
+        /// Made once; after that its size is the team's.
+        static void CreateKillZonePrefab()
+        {
+            const string path = Root + "/KillZone.prefab";
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(path) != null) return;
+            var go = new GameObject("KillZone") { layer = 2 }; // Ignore Raycast
+            var box = go.AddComponent<BoxCollider>();
+            box.isTrigger = true;
+            box.size = new Vector3(6f, 2f, 6f);
+            go.AddComponent<KillZone>();
+            PrefabUtility.SaveAsPrefabAsset(go, path);
+            Object.DestroyImmediate(go);
+        }
+
         // The boss's floor marks: LineRenderers need a texture on the sprite shader (without one they draw black).
         static Material MarkMaterial()
         {
@@ -793,6 +808,7 @@ namespace Bonedead.EditorTools
             return mat;
         }
 
+        // Soft round dot for the ash, drawn with the unlit sprite shader (alpha blended, vertex colour).
         static Material AshMaterial()
         {
             string texPath = $"{Root}/Generated/AshDot.png";

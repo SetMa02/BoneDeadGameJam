@@ -56,6 +56,7 @@ namespace Bonedead
             startPosition = transform.position;
             startYaw = transform.eulerAngles.y;
             Checkpoint.CreateFromArgs();
+            KillZone.CreateFromArgs();
             Health.Value = maxHealth * ArgFloat("-startHealth", 1f);
             MagicShield.Value = ArgFloat("-magicShield", startMagicShield);
             Mana.Value = maxMana * ArgFloat("-startMana", 1f);
@@ -150,6 +151,8 @@ namespace Bonedead
         {
             if (!IsServer || !IsSpawned) return;
             if (!Dead) TrackCheckpoints();
+            if (!Dead && KillZone.Touched(transform.position + Vector3.up) is KillZone zone)
+                ApplyDamage(Health.Value + MagicShield.Value, $"falling into {zone.name}");
             if (Mana.Value < maxMana) Mana.Value = Mathf.Min(maxMana, Mana.Value + manaRegenPerSecond * Time.deltaTime);
             if (BarrierUntil.Value > 0 && NetworkManager.ServerTime.Time >= BarrierUntil.Value)
             {

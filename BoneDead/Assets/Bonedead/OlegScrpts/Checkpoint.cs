@@ -29,9 +29,11 @@ namespace Bonedead
         public float Yaw => transform.eulerAngles.y;
 
         /// Is a world point inside the box (rotation and scale included)?
-        public bool Contains(Vector3 world)
+        public bool Contains(Vector3 world) => BoxContains(Box, world);
+
+        public static bool BoxContains(BoxCollider box, Vector3 world)
         {
-            Vector3 local = transform.InverseTransformPoint(world) - Box.center, half = Box.size * 0.5f;
+            Vector3 local = box.transform.InverseTransformPoint(world) - box.center, half = box.size * 0.5f;
             return Mathf.Abs(local.x) <= half.x && Mathf.Abs(local.y) <= half.y && Mathf.Abs(local.z) <= half.z;
         }
 
