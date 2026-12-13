@@ -19,6 +19,7 @@ namespace Bonedead.EditorTools
         const string ScenePath = "Assets/Scenes/Prototype.unity";
         // The team's main map (Max's level). The builder only swaps our runtime objects in it; the map is untouched.
         const string MainScenePath = "Assets/Scenes/MapBuidTest.unity";
+        const string MenuScenePath = "Assets/Scenes/MainMenu.unity";
         const string BuildPath = "Builds/Windows/Bonedead.exe";
         const string HandsFolder = "Assets/Bonedead/Art/Hands";
         const string ItemsFolder = "Assets/Bonedead/Items";
@@ -49,6 +50,8 @@ namespace Bonedead.EditorTools
             CreateCheckpointPrefab();
             CreateScene(bodyPrefab, zombiePrefab, harpyPrefab, witchPrefab, mats);
             InstallIntoMainScene(bodyPrefab, witchPrefab);
+            CreateMainMenuOnce();
+            SetBuildScenes();
             ConfigurePlayer();
             AssetDatabase.SaveAssets();
             Debug.Log($"[Bonedead] Prototype rebuilt. Body prefab hash {bodyPrefab.GetComponent<NetworkObject>().PrefabIdHash}");
@@ -59,7 +62,7 @@ namespace Bonedead.EditorTools
         {
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
-                scenes = new[] { MainScenePath },
+                scenes = File.Exists(MenuScenePath) ? new[] { MenuScenePath, MainScenePath } : new[] { MainScenePath },
                 locationPathName = BuildPath,
                 target = BuildTarget.StandaloneWindows64,
                 options = BuildOptions.None,
@@ -745,12 +748,167 @@ namespace Bonedead.EditorTools
             ReplacePlacedEnemies();
             EditorSceneManager.SaveScene(scene);
 
-            // The main map is the game: first and enabled in the build list.
-            var scenes = new System.Collections.Generic.List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
-            scenes.RemoveAll(s => s.path == MainScenePath);
-            scenes.Insert(0, new EditorBuildSettingsScene(MainScenePath, true));
-            EditorBuildSettings.scenes = scenes.ToArray();
+            SetBuildScenes();
             Debug.Log($"[Bonedead] Runtime installed into {MainScenePath}");
+        }
+
+        // Build list: the main menu first (if made), then the main map; other scenes stay after them.
+        static void SetBuildScenes()
+        {
+            var scenes = new System.Collections.Generic.List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+            scenes.RemoveAll(s => s.path == MainScenePath || s.path == MenuScenePath);
+            scenes.Insert(0, new EditorBuildSettingsScene(MainScenePath, true));
+            if (File.Exists(MenuScenePath)) scenes.Insert(0, new EditorBuildSettingsScene(MenuScenePath, true));
+            EditorBuildSettings.scenes = scenes.ToArray();
+        }
+
+        // ---- Main menu: made once, then it is yours to edit (delete Assets/Scenes/MainMenu.unity to get a fresh one) ----
+
+        static readonly Color MenuText = new Color(0.93f, 0.86f, 0.8f), MenuTitle = new Color(0.72f, 0.06f, 0.08f);
+
+        static void CreateMainMenuOnce()
+        {
+            if (File.Exists(MenuScenePath)) return;
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var camera = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener)).GetComponent<Camera>();
+            camera.tag = "MainCamera";
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0.03f, 0.02f, 0.025f); // background: empty for now
+
+            var canvasGo = new GameObject("MenuCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 1f;
+            var canvas = canvasGo.transform;
+
+            var up = UiFrame("butt1");   // bright: button up
+            var down = UiFrame("butt");  // dim: pressed / disabled, and the panels
+            var titleFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/Nemo Nightmares.ttf");
+            var font = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/Mercha/Mercha.ttf");
+
+            MenuLabel(canvas, "Title", "BONEDEAD", titleFont, 190, MenuTitle, new Vector2(0f, 330f), new Vector2(1700f, 300f));
+            var status = MenuLabel(canvas, "Status", "", font, 34, new Color(0.9f, 0.5f, 0.45f), new Vector2(0f, -490f), new Vector2(1600f, 60f));
+
+            var main = MenuGroup(canvas, "MainPanel", Vector2.zero, new Vector2(700f, 640f), null);
+            var play = MenuButton(main, "Play", "PLAY", font, new Vector2(0f, 150f), up, down);
+            var hard = MenuButton(main, "Hardmode", "HARDMODE", font, new Vector2(0f, 20f), up, down);
+            var settings = MenuButton(main, "Settings", "SETTINGS", font, new Vector2(0f, -110f), up, down);
+            var exit = MenuButton(main, "Exit", "EXIT", font, new Vector2(0f, -240f), up, down);
+            hard.interactable = false;
+
+            var playPanel = MenuGroup(canvas, "PlayPanel", new Vector2(0f, -60f), new Vector2(1000f, 820f), down);
+            MenuLabel(playPanel, "Header", "PLAY", font, 64, MenuText, new Vector2(0f, 215f), new Vector2(800f, 90f));
+            MenuLabel(playPanel, "AddressLabel", "HOST IP", font, 40, MenuText, new Vector2(-200f, 125f), new Vector2(300f, 60f));
+            var address = MenuInput(playPanel, "Address", font, new Vector2(110f, 125f), InputField.ContentType.Standard);
+            MenuLabel(playPanel, "PortLabel", "PORT", font, 40, MenuText, new Vector2(-200f, 35f), new Vector2(300f, 60f));
+            var port = MenuInput(playPanel, "Port", font, new Vector2(110f, 35f), InputField.ContentType.IntegerNumber);
+            var host = MenuButton(playPanel, "Host", "HOST", font, new Vector2(-190f, -70f), up, down, 360f);
+            var join = MenuButton(playPanel, "Join", "JOIN", font, new Vector2(190f, -70f), up, down, 360f);
+            var playBack = MenuButton(playPanel, "Back", "BACK", font, new Vector2(0f, -190f), up, down, 360f);
+
+            var settingsPanel = MenuGroup(canvas, "SettingsPanel", new Vector2(0f, -60f), new Vector2(1000f, 820f), down);
+            MenuLabel(settingsPanel, "Header", "SETTINGS", font, 64, MenuText, new Vector2(0f, 215f), new Vector2(800f, 90f));
+            MenuLabel(settingsPanel, "MasterLabel", "MASTER VOLUME", font, 40, MenuText, new Vector2(0f, 130f), new Vector2(700f, 60f));
+            var master = MenuSlider(settingsPanel, "Master", new Vector2(0f, 75f));
+            MenuLabel(settingsPanel, "EffectsLabel", "EFFECTS VOLUME", font, 40, MenuText, new Vector2(0f, -10f), new Vector2(700f, 60f));
+            var effects = MenuSlider(settingsPanel, "Effects", new Vector2(0f, -65f));
+            var settingsBack = MenuButton(settingsPanel, "Back", "BACK", font, new Vector2(0f, -190f), up, down, 360f);
+
+            var menu = new GameObject("MainMenu").AddComponent<MainMenu>();
+            SetRefs(menu, ("mainPanel", main.gameObject), ("playPanel", playPanel.gameObject), ("settingsPanel", settingsPanel.gameObject),
+                ("play", play), ("hardmode", hard), ("settings", settings), ("exit", exit), ("host", host), ("join", join),
+                ("playBack", playBack), ("settingsBack", settingsBack), ("address", address), ("port", port),
+                ("master", master), ("effects", effects), ("status", status));
+            playPanel.gameObject.SetActive(false);
+            settingsPanel.gameObject.SetActive(false);
+            EditorSceneManager.SaveScene(scene, MenuScenePath);
+            Debug.Log($"[Bonedead] Main menu created: {MenuScenePath}");
+        }
+
+        static RectTransform MenuRect(Transform parent, string name, Vector2 position, Vector2 size)
+        {
+            var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+            rect.SetParent(parent, false);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+            return rect;
+        }
+
+        /// A group of menu items; with art, framed like the buttons (the dim frame).
+        static Transform MenuGroup(Transform parent, string name, Vector2 position, Vector2 size, Texture2D frameArt)
+        {
+            var rect = MenuRect(parent, name, position, size);
+            if (frameArt != null) SetRefs(rect.gameObject.AddComponent<OrnateFrame>(), ("source", frameArt));
+            return rect;
+        }
+
+        static Text MenuLabel(Transform parent, string name, string text, Font font, int size, Color color, Vector2 position, Vector2 box)
+        {
+            var label = MenuRect(parent, name, position, box).gameObject.AddComponent<Text>();
+            label.text = text;
+            label.font = font;
+            label.fontSize = size;
+            label.color = color;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            label.raycastTarget = false;
+            return label;
+        }
+
+        static OrnateButton MenuButton(Transform parent, string name, string text, Font font, Vector2 position, Texture2D up, Texture2D down, float width = 560f)
+        {
+            var rect = MenuRect(parent, name, position, new Vector2(width, 150f));
+            var frame = rect.gameObject.AddComponent<OrnateFrame>();
+            SetRefs(frame, ("source", up));
+            var label = MenuLabel(rect, "Label", text, font, 54, MenuText, new Vector2(0f, 4f), new Vector2(width, 100f));
+            var button = rect.gameObject.AddComponent<OrnateButton>();
+            button.transition = Selectable.Transition.None;
+            SetRefs(button, ("frame", frame), ("upArt", up), ("downArt", down), ("label", label));
+            return button;
+        }
+
+        static InputField MenuInput(Transform parent, string name, Font font, Vector2 position, InputField.ContentType type)
+        {
+            var go = DefaultControls.CreateInputField(new DefaultControls.Resources());
+            go.name = name;
+            var rect = go.GetComponent<RectTransform>();
+            rect.SetParent(parent, false);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = new Vector2(420f, 64f);
+            go.GetComponent<Image>().color = new Color(0.07f, 0.03f, 0.04f, 0.95f);
+            var field = go.GetComponent<InputField>();
+            field.contentType = type;
+            field.characterLimit = 15;
+            foreach (var text in go.GetComponentsInChildren<Text>(true))
+            {
+                text.font = font;
+                text.fontSize = 38;
+                text.alignment = TextAnchor.MiddleLeft;
+                text.color = text == field.textComponent ? MenuText : new Color(0.5f, 0.45f, 0.45f);
+            }
+            ((Text)field.placeholder).text = type == InputField.ContentType.IntegerNumber ? "7777" : "127.0.0.1";
+            return field;
+        }
+
+        static Slider MenuSlider(Transform parent, string name, Vector2 position)
+        {
+            var go = DefaultControls.CreateSlider(new DefaultControls.Resources());
+            go.name = name;
+            var rect = go.GetComponent<RectTransform>();
+            rect.SetParent(parent, false);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = new Vector2(620f, 34f);
+            foreach (var image in go.GetComponentsInChildren<Image>(true))
+                image.color = image.name == "Background" ? new Color(0.07f, 0.03f, 0.04f, 0.95f)
+                    : image.name == "Fill" ? new Color(0.62f, 0.05f, 0.08f)
+                    : MenuText;
+            var handle = go.transform.Find("Handle Slide Area/Handle") as RectTransform;
+            if (handle != null) handle.sizeDelta = new Vector2(26f, 0f);
+            var slider = go.GetComponent<Slider>();
+            slider.value = 1f;
+            return slider;
         }
 
         /// Enemies dropped straight into the scene (prefab instances) are network objects the session cannot

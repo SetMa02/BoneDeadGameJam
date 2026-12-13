@@ -61,6 +61,16 @@ namespace Bonedead
                 if (args[i] == "-join") Address = next;
             }
             if (System.Array.IndexOf(args, "-simpleWalk") >= 0) SimpleWalk = true;
+            if (MenuLaunch.Pending != MenuLaunch.Mode.None)
+            {
+                var mode = MenuLaunch.Pending;
+                MenuLaunch.Pending = MenuLaunch.Mode.None;
+                Address = MenuLaunch.Address;
+                Port = MenuLaunch.Port;
+                if (mode == MenuLaunch.Mode.Host) StartHost(); else StartClient();
+                if (!IsRunning) LeaveToMenu(Status); // bad IP / busy port: back with the reason
+                return;
+            }
             if (System.Array.IndexOf(args, "-host") >= 0) StartHost();
             else if (System.Array.IndexOf(args, "-join") >= 0) StartClient();
         }
@@ -228,6 +238,15 @@ namespace Bonedead
             ResetSessionState();
             Status = reason;
             Debug.Log($"[Bonedead] Session ended: {reason}");
+            if (MenuLaunch.Active) LeaveToMenu(reason);
+        }
+
+        // NetworkManager lives in DontDestroyOnLoad: it (and this whole Network object) goes, the menu scene comes.
+        void LeaveToMenu(string reason)
+        {
+            MenuLaunch.Status = reason;
+            Destroy(networkManager.gameObject);
+            UnityEngine.SceneManagement.SceneManager.LoadScene(MenuLaunch.MenuScene);
         }
 
         void ResetSessionState()

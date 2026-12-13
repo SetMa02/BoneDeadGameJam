@@ -86,7 +86,7 @@ namespace Bonedead
                 }
                 source.transform.position = entry.AtListener && listener != null ? listener.transform.position : position;
                 source.clip = clip;
-                source.volume = entry.Volume;
+                source.volume = entry.Volume * GameSettings.EffectsVolume;
                 source.pitch = 1f + Random.Range(-entry.PitchJitter, entry.PitchJitter);
                 source.spatialBlend = entry.AtListener ? 0f : 1f;
                 source.Play();

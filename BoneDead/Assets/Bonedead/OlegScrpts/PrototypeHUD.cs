@@ -23,7 +23,7 @@ namespace Bonedead
             centered ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
 
             var body = SharedBody.Instance;
-            if (!session.IsRunning) DrawMenu();
+            if (!session.IsRunning) { if (!MenuLaunch.Active) DrawMenu(); } // the main menu scene connects instead
             else if (body == null || !body.IsSpawned) DrawConnecting();
             else DrawSession(body);
         }
