@@ -1,5 +1,6 @@
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Bonedead
 {
@@ -16,6 +17,13 @@ namespace Bonedead
         /// Last blocked blow per hand (see HandRecoil). Set by the server, played back by everyone.
         public readonly NetworkVariable<HandRecoilState> LeftRecoil = new NetworkVariable<HandRecoilState>();
         public readonly NetworkVariable<HandRecoilState> RightRecoil = new NetworkVariable<HandRecoilState>();
+        /// Easter egg keys held: bit 1 = the left player holds 6, bit 2 = the right player holds 7.
+        public readonly NetworkVariable<byte> SixSevenKeys = new NetworkVariable<byte>();
+        /// Both held: the hands go empty and do the "six seven" (HandsOverlay).
+        public bool SixSeven => SixSevenKeys.Value == 3;
+        bool sentSixSeven;
+        // Test aid: "-autoSixSeven" holds this player's key 4 s, releases it 3 s, and so on.
+        static readonly bool autoSixSeven = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-autoSixSeven") >= 0;
 
         SharedBody body;
         // Server: the poses as received, to check how fast a player really swung (see InventoryNetwork.AttackRpc).
@@ -104,10 +112,38 @@ namespace Bonedead
             (side == Side.Left ? leftReceived : rightReceived).Add(variable.Value.ServerTime, variable.Value.Pose, float.PositiveInfinity);
         }
 
+        // Left player: 6, right player: 7 (top row or numpad). Sent only when it changes.
+        void SendSixSeven()
+        {
+            var session = SessionController.Instance;
+            if (!IsSpawned || session == null) return;
+            var side = session.LocalSide;
+            var keyboard = Keyboard.current;
+            bool held = autoSixSeven ? System.DateTime.Now.TimeOfDay.TotalSeconds % 7.0 < 4.0 // wall clock: both test windows in step
+                : keyboard != null && Application.isFocused &&
+                  (side == Side.Left ? keyboard.digit6Key.isPressed || keyboard.numpad6Key.isPressed
+                   : side == Side.Right && (keyboard.digit7Key.isPressed || keyboard.numpad7Key.isPressed));
+            if (held == sentSixSeven || side == Side.None) return;
+            sentSixSeven = held;
+            SixSevenRpc(held);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        void SixSevenRpc(bool held, RpcParams rpcParams = default)
+        {
+            var side = SessionController.Instance.SideOf(rpcParams.Receive.SenderClientId);
+            if (side == Side.None) return;
+            int bit = side == Side.Left ? 1 : 2;
+            bool was = SixSeven;
+            SixSevenKeys.Value = (byte)(held ? SixSevenKeys.Value | bit : SixSevenKeys.Value & ~bit);
+            if (SixSeven != was) Debug.Log($"[Bonedead] Six seven {(SixSeven ? "started" : "stopped")}");
+        }
+
         // ---- Server: hands rest while the session is not running ----
 
         void Update()
         {
+            SendSixSeven();
             if (!IsServer || !IsSpawned || body.SessionActive) return;
             RestIfMoved(LeftPose);
             RestIfMoved(RightPose);

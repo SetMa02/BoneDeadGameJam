@@ -30,6 +30,13 @@ namespace Bonedead
 
         [Header("Right hand (bottom-right corner, P2)")]
         public Sprite RightHandSprite;
+        [Tooltip("Easter egg (left holds 6, right holds 7): both hands switch to these empty hands and pump up and down.")]
+        public Sprite LeftEmptyHand, RightEmptyHand;
+        [Tooltip("Six seven: how high each hand pumps (px at 1080) and how many pumps a second.")]
+        public float SixSevenLift = 70f, SixSevenRate = 2.6f;
+        [Tooltip("Drinking a potion held in the hand picture: the hand comes this far toward the mouth (px, x toward the centre) and tips this many degrees.")]
+        public Vector2 DrinkReach = new Vector2(150f, 120f);
+        public float DrinkTilt = 28f;
         [Min(1f)] public float RightHeight = 460f;
         [Tooltip("Rest position. X: distance from the right screen edge (positive = toward center). Y: up from the bottom edge (negative = lower).")]
         public Vector2 RightOffset = new Vector2(80f, -40f);
@@ -80,25 +87,29 @@ namespace Bonedead
             var rig = SharedCameraRig.Instance;
             ((RectTransform)handsRoot.transform).anchoredPosition = rig != null ? rig.HandsOffset : Vector2.zero;
             double renderTime = hands.NetworkManager.ServerTime.Time - input.Config.InterpolationDelay;
-            SetHand(Side.Left, leftImage, LeftHandSprite, LeftHeight);
-            SetHand(Side.Right, rightImage, RightHandSprite, RightHeight);
+            sixSeven = hands.SixSeven && LeftEmptyHand != null && RightEmptyHand != null;
+            SetHand(Side.Left, leftImage, sixSeven ? LeftEmptyHand : LeftHandSprite, LeftHeight);
+            SetHand(Side.Right, rightImage, sixSeven ? RightEmptyHand : RightHandSprite, RightHeight);
             Draw(Side.Left, leftImage, LeftOffset, LeftRotation, leftSamples, renderTime);
             Draw(Side.Right, rightImage, RightOffset, RightRotation, rightSamples, renderTime);
             DrawItem(Side.Left, leftItemImage, ref leftMotion);
             DrawItem(Side.Right, rightItemImage, ref rightMotion);
         }
 
-        // A raised shield held in a held-hand picture: the whole hand comes up a little bigger.
-        const float HeldBlockScale = 1.1f;
+        // A raised shield held in a held-hand picture: the whole hand comes up a little bigger; so does a bottle being drunk.
+        const float HeldBlockScale = 1.1f, DrinkScale = 1.12f;
+        bool sixSeven;
 
         /// The held item's own hand picture (a hand gripping the shield), else the normal hand.
         void SetHand(Side side, Image image, Sprite normal, float height)
         {
             var inventory = InventoryNetwork.Instance;
             var def = inventory != null ? inventory.HandDef(side) : null;
-            var held = def != null ? def.HeldHand(side) : null;
+            var held = def != null && !sixSeven ? def.HeldHand(side) : null;
             var sprite = held != null ? held : normal;
-            float scale = held != null && inventory.ActionOf(side) == HandAction.Block ? HeldBlockScale : 1f;
+            var action = inventory != null ? inventory.ActionOf(side) : HandAction.Idle;
+            float scale = held == null ? 1f : action == HandAction.Block ? HeldBlockScale
+                : IsPotion(def) && (action == HandAction.Windup || action == HandAction.Strike) ? DrinkScale : 1f;
             image.rectTransform.localScale = Vector3.one * Mathf.Lerp(image.rectTransform.localScale.x, scale, 1f - Mathf.Exp(-14f * Time.deltaTime));
             if (image.sprite == sprite || sprite == null) return;
             image.sprite = sprite;
@@ -181,6 +192,21 @@ namespace Bonedead
             fx.AddTrail(side, at, OnHand(side, Vector2.Lerp(guard, tip, GameFeel.Config.TrailInner)));
         }
 
+        static bool IsPotion(ItemDefinition def) => def != null && (def.Kind == ItemKind.HealthPotion || def.Kind == ItemKind.ManaPotion);
+
+        // The hand picture holds the bottle: drinking brings the whole hand toward the mouth, tips it, and it gulps while drinking.
+        void DrinkHeldPotion(Side side, ItemDefinition def, ref ItemMotion motion)
+        {
+            var action = InventoryNetwork.Instance.ActionOf(side);
+            float target = action == HandAction.Windup || action == HandAction.Strike ? 1f : 0f;
+            if (motion.Sprite != def.HeldHand(side)) motion = new ItemMotion { Angle = target, Sprite = def.HeldHand(side) };
+            motion.Angle = Mathf.Lerp(motion.Angle, target, 1f - Mathf.Exp(-12f * Time.deltaTime)); // here: 0 = rest, 1 = at the mouth
+            float mirror = side == Side.Left ? 1f : -1f, gulp = action == HandAction.Strike ? Mathf.Sin(Time.time * 18f) * 3f : 0f;
+            var hand = (side == Side.Left ? leftImage : rightImage).rectTransform;
+            hand.anchoredPosition += new Vector2(DrinkReach.x * mirror, DrinkReach.y) * motion.Angle;
+            hand.localEulerAngles += new Vector3(0f, 0f, -(DrinkTilt * motion.Angle + gulp) * mirror);
+        }
+
         // Test aid ("-logFeel"): how much trail one strike of a held sword drew.
         static readonly bool logTrail = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-logFeel") >= 0;
         int trailSamples;
@@ -193,9 +219,11 @@ namespace Bonedead
         {
             var inventory = InventoryNetwork.Instance;
             var def = inventory != null ? inventory.HandDef(side) : null;
+            if (sixSeven) { image.enabled = false; return; } // empty hands
             var sprite = def != null && def.HeldHand(side) == null ? def.HandSprite(side) : null; // a held-hand picture already shows it
             image.enabled = sprite != null;
             if (sprite == null && def != null && def.Kind == ItemKind.Sword && def.HeldHand(side) != null) SwingHeldSword(side, def, ref motion);
+            if (sprite == null && IsPotion(def) && def.HeldHand(side) != null) DrinkHeldPotion(side, def, ref motion);
             if (sprite == null) return;
             if (image.sprite != sprite)
             {
@@ -344,6 +372,8 @@ namespace Bonedead
             Vector2 rest = new Vector2(isLeft ? restOffset.x : -restOffset.x, restOffset.y);
             rect.anchoredPosition = PoseToScreen(pose, rest, rect.sizeDelta, isLeft, cfg.MinVisibleFraction, ((RectTransform)handsRoot.transform).rect.size);
             rect.localEulerAngles = new Vector3(0f, 0f, restRotation - pose.x * cfg.MaxTilt);
+            // Six seven: the hands pump up and down in turn, palms up.
+            if (sixSeven) rect.anchoredPosition += Vector2.up * SixSevenLift * Mathf.Sin(Time.time * SixSevenRate * 2f * Mathf.PI + (isLeft ? 0f : Mathf.PI));
         }
 
         // Pose 0 = rest; pose ±1 = the screen edge on that side, so the hand can reach the whole screen.

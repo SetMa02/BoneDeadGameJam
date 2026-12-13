@@ -86,6 +86,15 @@ namespace Bonedead.EditorTools
             var book = Definition("Spellbook", 3, ItemKind.Spellbook, CreateSpellbookBehaviour(), DrawBook);
             var healthPotion = Potion("HealthPotion", 4, ItemKind.HealthPotion, 50f, new Color(0.8f, 0.1f, 0.12f));
             var manaPotion = Potion("ManaPotion", 5, ItemKind.ManaPotion, 60f, new Color(0.15f, 0.35f, 0.95f));
+            // Holding a potion swaps the hand picture for a hand gripping that bottle (Art/Hands/*Potion.png, cropped).
+            var left = CroppedHands("LeftHandRedPotion", "LeftHandBluePotion", "LefthandEmpty");
+            var right = CroppedHands("RighthandRedPotion", "RightHandBluePotion", "RightHandEmpty");
+            healthPotion.HeldHandLeft = KeepOwn(healthPotion.HeldHandLeft, left[0]);
+            healthPotion.HeldHandRight = KeepOwn(healthPotion.HeldHandRight, right[0]);
+            manaPotion.HeldHandLeft = KeepOwn(manaPotion.HeldHandLeft, left[1]);
+            manaPotion.HeldHandRight = KeepOwn(manaPotion.HeldHandRight, right[1]);
+            EditorUtility.SetDirty(healthPotion);
+            EditorUtility.SetDirty(manaPotion);
 
             var inventory = LoadOrCreate<InventoryConfig>(InventoryConfigPath);
             var items = new System.Collections.Generic.List<ItemDefinition>(inventory.Items ?? new ItemDefinition[0]);
@@ -900,6 +909,8 @@ namespace Bonedead.EditorTools
 
             var overlay = go.AddComponent<HandsOverlay>();
             overlay.LeftHandSprite = HandSprite("LeftHandSprite");
+            overlay.LeftEmptyHand = CroppedHands("LeftHandRedPotion", "LeftHandBluePotion", "LefthandEmpty")[2];
+            overlay.RightEmptyHand = CroppedHands("RighthandRedPotion", "RightHandBluePotion", "RightHandEmpty")[2];
             overlay.RightHandSprite = HandSprite("RightHandSprite");
             SetRefs(overlay, ("handsRoot", root), ("leftImage", left), ("rightImage", right), ("input", handInput),
                 ("leftItemImage", leftItem), ("rightItemImage", rightItem));
@@ -940,6 +951,53 @@ namespace Bonedead.EditorTools
                 return null;
             }
             return ImportSprite(path);
+        }
+
+        // A sprite set in the asset by hand stays; an empty one or a whole-canvas picture of ours becomes the crop.
+        static Sprite KeepOwn(Sprite current, Sprite crop) =>
+            current == null || (current.name == crop.name && current != crop) ? crop : current;
+
+        /// The potion and empty hand pictures are big canvases with the hand in the middle: sprites of just the hand
+        /// (Art/Hands/Cropped/*.asset, the PNGs stay as they are). One crop for all pictures of a side, so swapping them does not move the hand.
+        static Sprite[] CroppedHands(params string[] names)
+        {
+            var full = names.Select(HandSprite).ToArray();
+            if (full.Any(f => f == null)) return full;
+            Rect crop = default;
+            for (int i = 0; i < names.Length; i++)
+            {
+                var r = OpaqueRect($"{HandsFolder}/{names[i]}.png", full[i].texture.width);
+                crop = i == 0 ? r : Rect.MinMaxRect(Mathf.Min(crop.xMin, r.xMin), Mathf.Min(crop.yMin, r.yMin), Mathf.Max(crop.xMax, r.xMax), Mathf.Max(crop.yMax, r.yMax));
+            }
+            Directory.CreateDirectory($"{HandsFolder}/Cropped");
+            var result = new Sprite[names.Length];
+            for (int i = 0; i < names.Length; i++)
+            {
+                string path = $"{HandsFolder}/Cropped/{names[i]}.asset";
+                var sprite = Sprite.Create(full[i].texture, crop, new Vector2(0.5f, 0.5f), full[i].pixelsPerUnit);
+                sprite.name = names[i];
+                var existing = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+                if (existing == null) { AssetDatabase.CreateAsset(sprite, path); result[i] = sprite; continue; }
+                EditorUtility.CopySerialized(sprite, existing);
+                EditorUtility.SetDirty(existing);
+                result[i] = existing;
+            }
+            return result;
+        }
+
+        /// The opaque part of a PNG, in the pixels of its imported texture (which may be scaled down to the max size).
+        static Rect OpaqueRect(string path, int importedWidth)
+        {
+            var tex = new Texture2D(2, 2);
+            tex.LoadImage(File.ReadAllBytes(path));
+            var px = tex.GetPixels32();
+            int w = tex.width, h = tex.height, x0 = w, x1 = 0, y0 = h, y1 = 0;
+            for (int y = 0; y < h; y += 2)
+            for (int x = 0; x < w; x += 2)
+                if (px[y * w + x].a > 20) { x0 = Mathf.Min(x0, x); x1 = Mathf.Max(x1, x); y0 = Mathf.Min(y0, y); y1 = Mathf.Max(y1, y); }
+            Object.DestroyImmediate(tex);
+            float k = (float)importedWidth / w, pad = 6f;
+            return Rect.MinMaxRect(Mathf.Max(0f, (x0 - pad) * k), Mathf.Max(0f, (y0 - pad) * k), Mathf.Min(w, x1 + 2 + pad) * k, Mathf.Min(h, y1 + 2 + pad) * k);
         }
 
         static Sprite ImportSprite(string path)
