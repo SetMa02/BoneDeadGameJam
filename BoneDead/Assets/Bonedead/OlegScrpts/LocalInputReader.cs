@@ -171,9 +171,13 @@ namespace Bonedead
                 return;
             }
 
-            if (!InventoryOpen && keyboard.eKey.wasPressedThisFrame && inventory != null && inventory.FindAimTarget() is WorldItem aimed)
-                inventory.RequestPickup(aimed);
-
+            // E closes a tutorial picture first (nothing is picked up while one is up); otherwise it picks up.
+            if (keyboard.eKey.wasPressedThisFrame)
+            {
+                if (TutorialTrigger.Current != null) TutorialTrigger.Current.Close(Time.unscaledTime);
+                else if (!InventoryOpen && inventory != null && inventory.FindAimTarget() is WorldItem aimed)
+                    inventory.RequestPickup(aimed);
+            }
 
             ReadSteps(keyboard, body);
             // Simple walk uses the held key (W or S alone; both or none = nothing held).

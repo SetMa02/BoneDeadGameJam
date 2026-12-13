@@ -18,7 +18,11 @@
         {
             "ColumnId": "HierarchyViewColumn Name",
             "Visible": true,
+<<<<<<< Updated upstream
             "Width": 200.0,
+=======
+            "Width": 263.3333435058594,
+>>>>>>> Stashed changes
             "Index": 2
         },
         {
