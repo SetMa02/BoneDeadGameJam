@@ -604,6 +604,8 @@ namespace Bonedead.EditorTools
                 if (!Directory.Exists(folder)) continue;
                 var files = Directory.GetFiles(folder, "*.png").Select(f => f.Replace('\\', '/')).OrderBy(f => f).ToArray();
                 if (files.Length == 0) continue;
+                // Empty, or a re-added PNG got a new GUID and the old references point nowhere.
+                static bool Missing(Sprite[] frames) => frames == null || frames.Length == 0 || frames.Any(f => f == null);
                 Sprite Import(string f) => phase == 1 ? ImportSprite(f, BossPixelsPerUnit, BossPivot) : ImportSprite(f, BossPixelsPerUnit, Boss2Pivot);
                 string Named(string part) => files.FirstOrDefault(f => Path.GetFileName(f).ToUpperInvariant().Contains(part));
                 var arm = Named("ARM");
@@ -613,16 +615,16 @@ namespace Bonedead.EditorTools
                 var idle = files.Where(f => f != arm && f != hurt && f != death && !Path.GetFileName(f).ToUpperInvariant().Contains("ATTACK")).Select(Import).ToArray();
                 if (phase == 1)
                 {
-                    if (c.Phase1Idle == null || c.Phase1Idle.Length == 0) c.Phase1Idle = idle;
-                    if (c.Phase1Attack == null || c.Phase1Attack.Length == 0) c.Phase1Attack = attack;
+                    if (Missing(c.Phase1Idle)) c.Phase1Idle = idle;
+                    if (Missing(c.Phase1Attack)) c.Phase1Attack = attack;
                     if (c.Phase1Arm == null && arm != null) c.Phase1Arm = Import(arm);
                     if (c.Phase1Hurt == null && hurt != null) c.Phase1Hurt = Import(hurt);
                     if (c.Phase1Death == null && death != null) c.Phase1Death = Import(death);
                 }
                 else
                 {
-                    if (c.Phase2Idle == null || c.Phase2Idle.Length == 0) c.Phase2Idle = idle;
-                    if (c.Phase2Attack == null || c.Phase2Attack.Length == 0) c.Phase2Attack = attack;
+                    if (Missing(c.Phase2Idle)) c.Phase2Idle = idle;
+                    if (Missing(c.Phase2Attack)) c.Phase2Attack = attack;
                     if (c.Phase2Arm == null && arm != null) c.Phase2Arm = Import(arm);
                     if (c.Phase2Hurt == null && hurt != null) c.Phase2Hurt = Import(hurt);
                     if (c.Phase2Death == null && death != null) c.Phase2Death = Import(death);
@@ -1299,7 +1301,7 @@ namespace Bonedead.EditorTools
             var ring = new GameObject("HealthRing", typeof(RectTransform)).AddComponent<HealthRingHud>();
             ring.transform.SetParent(go.transform, false);
             Sprite Art(string path) => AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>().FirstOrDefault();
-            SetRefs(ring, ("ring", Art("Assets/Sprites/HealthRing.png")), ("faceFull", Art("Assets/Sprites/Faces/face_Full.png")),
+            SetRefs(ring, ("ring", Art("Assets/Bonedead/Art/UI/HPMANABAR_NEW.PNG")), ("faceFull", Art("Assets/Sprites/Faces/face_Full.png")),
                 ("faceHalf", Art("Assets/Sprites/Faces/face_Half.png")), ("faceLow", Art("Assets/Sprites/Faces/face_SMALLHP.png")),
                 ("faceHit", Art("Assets/Sprites/Faces/face_Hit.png")));
         }
