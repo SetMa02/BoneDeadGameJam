@@ -48,6 +48,17 @@ namespace Bonedead
         [Tooltip("Item position relative to the top-center of the hand image (X toward the screen center; mirrored for the right hand).")]
         public Vector2 ItemOffset = new Vector2(110f, -300f);
 
+        [Header("Spells over a held book")]
+        [Tooltip("The book's spells in a row above the book while it is held; the selected one in its own colour and bigger. " +
+                 "Lift: px above the top of the book. Font: UiStyle's.")]
+        public float SpellsLift = 14f;
+        public int SpellsFontSize = 26;
+        public float SpellsGap = 26f;
+        public float SpellsSelectedScale = 1.3f;
+        public Color SpellsIdleColor = new Color(1f, 1f, 1f, 0.45f);
+        [Tooltip("The selected spell when there is not enough mana for it.")]
+        public Color SpellsNoManaColor = new Color(0.55f, 0.45f, 0.5f, 0.8f);
+
         public HandControlConfig Config => input.Config;
         public float ReferenceAspect => input.Config.ReferenceAspect;
 
@@ -94,6 +105,94 @@ namespace Bonedead
             Draw(Side.Right, rightImage, RightOffset, RightRotation, rightSamples, renderTime);
             DrawItem(Side.Left, leftItemImage, ref leftMotion);
             DrawItem(Side.Right, rightItemImage, ref rightMotion);
+            DrawSpells(Side.Left, leftItemImage, leftImage);
+            DrawSpells(Side.Right, rightItemImage, rightImage);
+        }
+
+        /// The hand picture for a held item: the open book while its spell is being cast, else its held-hand picture (or none).
+        Sprite HeldPicture(Side side, ItemDefinition def)
+        {
+            if (def == null || sixSeven) return null;
+            var cast = def.CastHand(side);
+            return cast != null && Casting(side) ? cast : def.HeldHand(side);
+        }
+
+        // Casting: the hand casts (server), or its player holds LMB over the book for a combo (own: at once; partner's: synced).
+        bool Casting(Side side)
+        {
+            var action = InventoryNetwork.Instance.ActionOf(side);
+            if (action == HandAction.Windup || action == HandAction.Strike) return true;
+            var session = SessionController.Instance;
+            if (session != null && session.LocalSide == side && HandInputReader.Local != null) return HandInputReader.Local.ComboActive;
+            return HandsNetwork.Instance != null && HandsNetwork.Instance.BookOpen(side);
+        }
+
+        readonly Text[][] spellTexts = new Text[2][];
+
+        // A row of the book's spells above the visible book (its item picture, or the open book in the hand picture).
+        void DrawSpells(Side side, Image item, Image hand)
+        {
+            var inventory = InventoryNetwork.Instance;
+            var spells = inventory != null && !sixSeven ? inventory.BookSpells(side) : null;
+            int n = spells?.Length ?? 0, s = side == Side.Left ? 0 : 1;
+            var texts = spellTexts[s] ??= new Text[0];
+            if (texts.Length < n)
+            {
+                System.Array.Resize(ref texts, n);
+                for (int i = 0; i < n; i++) if (texts[i] == null) texts[i] = SpellText($"{side}Spell{i}");
+                spellTexts[s] = texts;
+            }
+            for (int i = n; i < texts.Length; i++) texts[i].enabled = false;
+            if (n == 0) return;
+
+            var rect = (item.enabled ? item : hand).rectTransform;
+            var r = rect.rect;
+            Vector2 top = fx.rectTransform.InverseTransformPoint(rect.TransformPoint(new Vector2(r.center.x, r.yMax)));
+            int selected = inventory.SelectedSpellIndex(side);
+            float width = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                var t = texts[i];
+                t.enabled = true;
+                t.font = UiStyle.Get != null && UiStyle.Get.Font != null ? UiStyle.Get.Font : t.font;
+                t.fontSize = SpellsFontSize;
+                t.text = spells[i].DisplayName;
+                bool noMana = ChimeraHealth.Instance != null && ChimeraHealth.Instance.Mana.Value < spells[i].ManaCost;
+                t.color = i != selected ? SpellsIdleColor : noMana ? SpellsNoManaColor : spells[i].Color;
+                float scale = i == selected ? SpellsSelectedScale : 1f;
+                t.rectTransform.localScale = Vector3.one * scale;
+                t.rectTransform.sizeDelta = new Vector2(t.preferredWidth, t.preferredHeight);
+                width += t.preferredWidth * scale + (i > 0 ? SpellsGap : 0f);
+            }
+            // Kept on screen: the row is wider than a book in the corner.
+            var bounds = ((RectTransform)handsRoot.transform).rect;
+            float x = Mathf.Clamp(top.x - width * 0.5f, bounds.xMin + 20f, bounds.xMax - 20f - width);
+            for (int i = 0; i < n; i++)
+            {
+                var t = texts[i].rectTransform;
+                float w = texts[i].preferredWidth * t.localScale.x;
+                t.anchoredPosition = new Vector2(x + w * 0.5f, top.y + SpellsLift);
+                x += w + SpellsGap;
+            }
+        }
+
+        Text SpellText(string name)
+        {
+            var t = new GameObject(name, typeof(RectTransform)).AddComponent<Text>();
+            t.raycastTarget = false;
+            t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            t.alignment = TextAnchor.LowerCenter;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            var shadow = t.gameObject.AddComponent<Outline>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            shadow.effectDistance = new Vector2(2f, -2f);
+            var rect = t.rectTransform;
+            rect.SetParent(handsRoot.transform, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0f);
+            rect.SetSiblingIndex(fx.rectTransform.GetSiblingIndex()); // over the hands, under the sparks
+            return t;
         }
 
         // A raised shield held in a held-hand picture: the whole hand comes up a little bigger; so does a bottle being drunk.
@@ -105,13 +204,14 @@ namespace Bonedead
         {
             var inventory = InventoryNetwork.Instance;
             var def = inventory != null ? inventory.HandDef(side) : null;
-            var held = def != null && !sixSeven ? def.HeldHand(side) : null;
+            var held = HeldPicture(side, def);
             var sprite = held != null ? held : normal;
             var action = inventory != null ? inventory.ActionOf(side) : HandAction.Idle;
             float scale = held == null ? 1f : action == HandAction.Block ? HeldBlockScale
                 : IsPotion(def) && (action == HandAction.Windup || action == HandAction.Strike) ? DrinkScale : 1f;
             image.rectTransform.localScale = Vector3.one * Mathf.Lerp(image.rectTransform.localScale.x, scale, 1f - Mathf.Exp(-14f * Time.deltaTime));
             if (image.sprite == sprite || sprite == null) return;
+            if (logTrail) Debug.Log($"[Bonedead] {side} hand picture -> {sprite.name}");
             image.sprite = sprite;
             image.rectTransform.sizeDelta = new Vector2(height * sprite.rect.width / sprite.rect.height, height);
         }
@@ -220,7 +320,7 @@ namespace Bonedead
             var inventory = InventoryNetwork.Instance;
             var def = inventory != null ? inventory.HandDef(side) : null;
             if (sixSeven) { image.enabled = false; return; } // empty hands
-            var sprite = def != null && def.HeldHand(side) == null ? def.HandSprite(side) : null; // a held-hand picture already shows it
+            var sprite = def != null && HeldPicture(side, def) == null ? def.HandSprite(side) : null; // a held-hand picture already shows it
             image.enabled = sprite != null;
             if (sprite == null && def != null && def.Kind == ItemKind.Sword && def.HeldHand(side) != null) SwingHeldSword(side, def, ref motion);
             if (sprite == null && IsPotion(def) && def.HeldHand(side) != null) DrinkHeldPotion(side, def, ref motion);

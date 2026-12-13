@@ -101,6 +101,10 @@ namespace Bonedead.EditorTools
             manaPotion.HeldHandRight = KeepOwn(manaPotion.HeldHandRight, right[1]);
             EditorUtility.SetDirty(healthPotion);
             EditorUtility.SetDirty(manaPotion);
+            // Casting from the book: the hand holds it open (Art/Hands/*BookOpen.png, cropped like the potions).
+            book.CastHandLeft = KeepOwn(book.CastHandLeft, CroppedHands(1, "LeftHandBookOpen", "LefthandEmpty")[0]);
+            book.CastHandRight = KeepOwn(book.CastHandRight, CroppedHands(1, "RightHandBookOpen", "RightHandEmpty")[0]);
+            EditorUtility.SetDirty(book);
 
             var inventory = LoadOrCreate<InventoryConfig>(InventoryConfigPath);
             var items = new System.Collections.Generic.List<ItemDefinition>(inventory.Items ?? new ItemDefinition[0]);
@@ -1269,6 +1273,8 @@ namespace Bonedead.EditorTools
             SetRefs(overlay, ("handsRoot", root), ("leftImage", left), ("rightImage", right), ("input", handInput),
                 ("leftItemImage", leftItem), ("rightItemImage", rightItem));
             overlay.ApplyLayout();
+            // Our thorn ring around the team's minimap (laid over it at run time; their objects stay as they are).
+            go.AddComponent<MinimapRing>().Ring = ImportSprite("Assets/Bonedead/Art/UI/MinimapRing.png");
 
             // Teammate's HUD frame (Assets/Sprites, added by hand to the scene before): a vignette and an
             // ornate border, full screen, over the hands. Rebuilt here so regenerating the scene keeps it.
@@ -1313,7 +1319,10 @@ namespace Bonedead.EditorTools
 
         /// The potion and empty hand pictures are big canvases with the hand in the middle: sprites of just the hand
         /// (Art/Hands/Cropped/*.asset, the PNGs stay as they are). One crop for all pictures of a side, so swapping them does not move the hand.
-        static Sprite[] CroppedHands(params string[] names)
+        static Sprite[] CroppedHands(params string[] names) => CroppedHands(names.Length, names);
+
+        /// Only the first `save` pictures get a cropped sprite; the rest just widen the crop (to line the hand up with them).
+        static Sprite[] CroppedHands(int save, params string[] names)
         {
             var full = names.Select(HandSprite).ToArray();
             if (full.Any(f => f == null)) return full;
@@ -1324,8 +1333,8 @@ namespace Bonedead.EditorTools
                 crop = i == 0 ? r : Rect.MinMaxRect(Mathf.Min(crop.xMin, r.xMin), Mathf.Min(crop.yMin, r.yMin), Mathf.Max(crop.xMax, r.xMax), Mathf.Max(crop.yMax, r.yMax));
             }
             Directory.CreateDirectory($"{HandsFolder}/Cropped");
-            var result = new Sprite[names.Length];
-            for (int i = 0; i < names.Length; i++)
+            var result = new Sprite[save];
+            for (int i = 0; i < save; i++)
             {
                 string path = $"{HandsFolder}/Cropped/{names[i]}.asset";
                 var sprite = Sprite.Create(full[i].texture, crop, new Vector2(0.5f, 0.5f), full[i].pixelsPerUnit);

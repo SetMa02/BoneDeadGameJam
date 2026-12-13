@@ -21,6 +21,10 @@ namespace Bonedead
         public readonly NetworkVariable<byte> SixSevenKeys = new NetworkVariable<byte>();
         /// Both held: the hands go empty and do the "six seven" (HandsOverlay).
         public bool SixSeven => SixSevenKeys.Value == 3;
+        /// Bit 1 = left, 2 = right: that player holds LMB over a book (typing a combo), so both PCs show it open.
+        public readonly NetworkVariable<byte> BookOpenSides = new NetworkVariable<byte>();
+        public bool BookOpen(Side side) => (BookOpenSides.Value & (side == Side.Left ? 1 : side == Side.Right ? 2 : 0)) != 0;
+        bool sentBookOpen;
         bool sentSixSeven;
         // Test aid: "-autoSixSeven" holds this player's key 4 s, releases it 3 s, and so on.
         static readonly bool autoSixSeven = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-autoSixSeven") >= 0;
@@ -128,6 +132,25 @@ namespace Bonedead
             SixSevenRpc(held);
         }
 
+        void SendBookOpen()
+        {
+            var session = SessionController.Instance;
+            if (!IsSpawned || session == null || session.LocalSide == Side.None) return;
+            bool open = HandInputReader.Local != null && HandInputReader.Local.ComboActive;
+            if (open == sentBookOpen) return;
+            sentBookOpen = open;
+            BookOpenRpc(open);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        void BookOpenRpc(bool open, RpcParams rpcParams = default)
+        {
+            var side = SessionController.Instance.SideOf(rpcParams.Receive.SenderClientId);
+            if (side == Side.None) return;
+            int bit = side == Side.Left ? 1 : 2;
+            BookOpenSides.Value = (byte)(open ? BookOpenSides.Value | bit : BookOpenSides.Value & ~bit);
+        }
+
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         void SixSevenRpc(bool held, RpcParams rpcParams = default)
         {
@@ -144,6 +167,7 @@ namespace Bonedead
         void Update()
         {
             SendSixSeven();
+            SendBookOpen();
             if (!IsServer || !IsSpawned || body.SessionActive) return;
             RestIfMoved(LeftPose);
             RestIfMoved(RightPose);

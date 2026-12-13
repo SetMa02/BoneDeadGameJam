@@ -61,16 +61,29 @@ namespace Bonedead
             GiveStartItems();
         }
 
-        // Test aid (host): "-startItems HealthPotion,ManaPotion" puts these straight into the inventory.
+        // Test aid (host): "-startItems HealthPotion,ManaPotion" puts these straight into the inventory;
+        // "Spellbook@Left" straight into that hand.
         void GiveStartItems()
         {
             var args = System.Environment.GetCommandLineArgs();
             int i = System.Array.IndexOf(args, "-startItems");
             if (i < 0 || i + 1 >= args.Length) return;
-            foreach (var name in args[i + 1].Split(','))
+            foreach (var entry in args[i + 1].Split(','))
             {
+                var parts = entry.Split('@');
+                string name = parts[0];
                 var def = System.Array.Find(config.Items, d => d != null && d.name == name);
-                string error = def == null ? "unknown item" : inventory.TryAdd(NewInstance(def));
+                var side = Side.None;
+                int hand = parts.Length == 2 && System.Enum.TryParse(parts[1], out side) && side != Side.None ? Inventory.WeaponSlot(side) : -1;
+                string error = def == null ? "unknown item"
+                    : hand < 0 ? inventory.TryAdd(NewInstance(def))
+                    : !inventory.Slots[hand].IsEmpty ? "that hand is full"
+                    : null;
+                if (def != null && hand >= 0 && error == null)
+                {
+                    inventory.Slots[hand] = NewInstance(def);
+                    Machine(side).SetItem(def); // the hand knows what it holds, as after a normal equip
+                }
                 Debug.Log($"[Bonedead] Start item {name}: {error ?? "in the inventory"}");
             }
             Publish();

@@ -22,6 +22,8 @@ MonoBehaviour:
   HandScale: 0.55
   HeldHandLeft: {fileID: 21300000, guid: e3b0a7a844ee5cc42b2067fb9cb1bb66, type: 2}
   HeldHandRight: {fileID: 21300000, guid: 90a32462648e2d74ebb0a8e3af0fcf61, type: 2}
+  CastHandLeft: {fileID: 0}
+  CastHandRight: {fileID: 0}
   HeldBlockCenterLeft: {x: 0.545, y: 0.59}
   HeldBlockCenterRight: {x: 0.44, y: 0.515}
   HeldBlockRadius: 0.35

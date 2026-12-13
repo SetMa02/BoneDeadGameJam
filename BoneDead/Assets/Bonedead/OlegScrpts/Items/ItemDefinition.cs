@@ -31,6 +31,8 @@ namespace Bonedead
         public Sprite HeldHandLeft;
         [Tooltip("Same for the RIGHT hand.")]
         public Sprite HeldHandRight;
+        [Tooltip("Book: the hand picture while a spell is being cast (LMB held for the combo, or casting) - the open book.")]
+        public Sprite CastHandLeft, CastHandRight;
         [Tooltip("Shield: centre of the blocking circle in the left held-hand picture (0..1 from its bottom-left corner).")]
         public Vector2 HeldBlockCenterLeft = new Vector2(0.545f, 0.59f);
         [Tooltip("Same in the right held-hand picture.")]
@@ -45,6 +47,7 @@ namespace Bonedead
 
         public Sprite HandSprite(Side side) => side == Side.Left ? LeftHandSprite : RightHandSprite;
         public Sprite HeldHand(Side side) => side == Side.Left ? HeldHandLeft : HeldHandRight;
+        public Sprite CastHand(Side side) => side == Side.Left ? CastHandLeft : CastHandRight;
         public Vector2 HeldBlockCenter(Side side) => side == Side.Left ? HeldBlockCenterLeft : HeldBlockCenterRight;
         public Vector2 HeldTip(Side side) => side == Side.Left ? HeldTipLeft : HeldTipRight;
         public Vector2 HeldGuard(Side side) => side == Side.Left ? HeldGuardLeft : HeldGuardRight;

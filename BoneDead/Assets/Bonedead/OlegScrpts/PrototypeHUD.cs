@@ -70,34 +70,20 @@ namespace Bonedead
             GUILayout.EndArea();
         }
 
-        // HP and mana are in the ring (HealthRingHud); the selected spells' line sits just above it.
-        void DrawHealth()
-        {
-            var health = ChimeraHealth.Instance;
-            if (health == null) return;
-            float ringTop = (GameFeel.Config.RingHeight + GameFeel.Config.RingBottomOffset) * Screen.height / 1080f;
-            float w = Screen.width * 0.25f, x = (Screen.width - w) / 2f, y = Screen.height - ringTop + 40f;
-            DrawSpells(health, x, y, w);
-        }
-
-        // Temporary: each book hand's selected spell and its cost; screen edge glows green while a heal is on (the ward: BarrierVignette).
-        void DrawSpells(ChimeraHealth health, float x, float y, float w)
+        // HP and mana are in the ring (HealthRingHud), the spells over each book (HandsOverlay). Here: the combo of
+        // the own book's spell while typing; screen edge glows green while a heal is on (the ward: BarrierVignette).
+        void DrawSpells()
         {
             var inventory = InventoryNetwork.Instance;
             if (inventory == null) return;
-            string line = "";
             bool healing = false;
             foreach (var side in new[] { Side.Left, Side.Right })
             {
                 var spell = inventory.SelectedSpell(side);
                 if (spell == null) continue;
-                bool mine = side == session.LocalSide;
-                line += $"{(line.Length > 0 ? "   |   " : "")}{(side == Side.Left ? "L" : "R")} book: {spell.DisplayName} {spell.ManaCost:0} MP {SpellCombo.Arrows(spell.Combo)}" +
-                        (mine ? (health.Mana.Value < spell.ManaCost ? " (no mana)" : "") + "  [hold LMB + WASD, RMB next]" : "");
-                if (mine) DrawCombo(spell, Screen.width * 0.5f, Screen.height * 0.5f);
+                if (side == session.LocalSide) DrawCombo(spell, Screen.width * 0.5f, Screen.height * 0.5f);
                 healing |= spell.Kind == SpellKind.Heal && inventory.ActionOf(side) == HandAction.Strike;
             }
-            if (line.Length > 0) GUI.Label(new Rect(x - w * 0.5f, y - 68f, w * 2f, 20f), line, centered);
             if (healing) Edge(new Color(0.3f, 1f, 0.4f, 0.3f));
         }
 
@@ -142,7 +128,7 @@ namespace Bonedead
             var hud = body.Hud.Value;
             double now = body.ServerNow;
             bool left = session.LocalSide == Side.Left;
-            DrawHealth();
+            DrawSpells();
 
             if (input.InventoryOpen)
             {
