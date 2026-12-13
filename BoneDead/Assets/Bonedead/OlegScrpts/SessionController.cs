@@ -17,6 +17,8 @@ namespace Bonedead
         [Tooltip("Only for the \"-bossAt x,z\" test flag; the real boss is placed in the map.")]
         [SerializeField] BossAI bossPrefab;
         public BossAI BossPrefab => bossPrefab;
+        [Tooltip("Only for the \"-fogWallAt x,z,yaw[,width];...\" test flag; real fog walls are placed in the map.")]
+        [SerializeField] BossFogWall fogWallPrefab;
         [SerializeField] Transform spawnPoint;
         public Transform SpawnPoint => spawnPoint;
 
@@ -53,6 +55,22 @@ namespace Bonedead
             networkManager.OnClientDisconnectCallback += OnClientDisconnected;
         }
 
+        // Test aid: fog walls relative to the spawn (x m right, z m ahead, turned yaw deg), on every instance.
+        void PlaceTestFogWalls(string[] args)
+        {
+            int i = System.Array.IndexOf(args, "-fogWallAt");
+            if (i < 0 || i + 1 >= args.Length || fogWallPrefab == null || spawnPoint == null) return;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            foreach (var wall in args[i + 1].Split(';'))
+            {
+                var v = System.Array.ConvertAll(wall.Split(','), p => float.Parse(p, inv));
+                var w = Instantiate(fogWallPrefab, spawnPoint.position + spawnPoint.rotation * new Vector3(v[0], 0f, v[1]),
+                    spawnPoint.rotation * Quaternion.Euler(0f, v[2], 0f));
+                w.name = $"TestFogWall {wall}";
+                if (v.Length > 3) { w.Size.x = v[3]; w.enabled = false; w.enabled = true; } // re-apply the size
+            }
+        }
+
         /// Optional command line: -port 7777, -host, -join 192.168.1.10
         void Start()
         {
@@ -64,6 +82,7 @@ namespace Bonedead
                 if (args[i] == "-join") Address = next;
             }
             if (System.Array.IndexOf(args, "-simpleWalk") >= 0) SimpleWalk = true;
+            PlaceTestFogWalls(args);
             if (MenuLaunch.Pending != MenuLaunch.Mode.None)
             {
                 var mode = MenuLaunch.Pending;

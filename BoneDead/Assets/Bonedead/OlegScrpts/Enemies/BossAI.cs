@@ -50,8 +50,10 @@ namespace Bonedead
         public override Collider Body => body;
         double Now => NetworkManager.ServerTime.Time;
 
-        /// Is the chimera (feet) within this boss's arena? Same answer on every instance.
-        public bool InArena(Vector3 feet) => new Vector2(feet.x - transform.position.x, feet.z - transform.position.z).magnitude <= config.ArenaRadius;
+                /// Within ArenaRadius and on the boss's side of all its fog walls (BossFogWall).
+        public bool InArena(Vector3 feet) =>
+            new Vector2(feet.x - transform.position.x, feet.z - transform.position.z).magnitude <= config.ArenaRadius
+            && BossFogWall.InsideWalls(this, feet);
 
         void Awake() => body = GetComponent<CapsuleCollider>();
 

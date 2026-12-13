@@ -76,5 +76,14 @@ namespace Bonedead.Tests
             Assert.IsTrue(BossBrain.InCircle(new Vector3(2, 5, 0), new Vector3(0, 0, 0.5f), 2.2f), "height does not matter");
             Assert.IsFalse(BossBrain.InCircle(new Vector3(2.5f, 0, 0), Vector3.zero, 2.2f));
         }
+
+        [Test]
+        public void FogWallSidesTellArenaFromCorridor()
+        {
+            var wall = new Vector3(0, 0, 5); var normal = Vector3.forward; var boss = new Vector3(0, 0, 15);
+            Assert.IsTrue(BossFogWall.SameSide(wall, normal, new Vector3(3, 0, 8), boss), "in the arena");
+            Assert.IsFalse(BossFogWall.SameSide(wall, normal, new Vector3(0, 0, 2), boss), "in the corridor behind the fog");
+            Assert.IsTrue(BossFogWall.SameSide(wall, -normal, new Vector3(3, 0, 8), boss), "the wall's facing does not matter");
+        }
     }
 }

@@ -48,6 +48,7 @@ namespace Bonedead.EditorTools
             var harpyPrefab = CreateHarpyPrefab(CreateHarpyConfig());
             var witchPrefab = CreateWitchPrefab(CreateWitchConfig());
             var bossPrefab = CreateBossPrefab(CreateBossConfig());
+            CreateFogWallPrefab();
             CreateCheckpointPrefab();
             CreateScene(bodyPrefab, zombiePrefab, harpyPrefab, witchPrefab, mats);
             InstallIntoMainScene(bodyPrefab, witchPrefab);
@@ -670,6 +671,38 @@ namespace Bonedead.EditorTools
             return prefab.GetComponent<BossAI>();
         }
 
+        /// Fog wall for boss arena doorways (not networked: every instance has it from the scene and reads the
+        /// boss's state). Drop it into each doorway, turn and size it (Size) to close the opening.
+        static BossFogWall CreateFogWallPrefab()
+        {
+            var go = new GameObject("BossFogWall") { layer = 2 }; // Ignore Raycast: blocks the body, not swords, sight or fireballs
+            var box = go.AddComponent<BoxCollider>();
+            box.enabled = false;
+            var fog = new GameObject("Fog") { layer = 2 }.AddComponent<ParticleSystem>();
+            fog.transform.SetParent(go.transform, false);
+            fog.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = fog.main;
+            main.playOnAwake = false;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(2f, 3.5f);
+            main.startSpeed = 0f;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            var fade = fog.colorOverLifetime;
+            fade.enabled = true;
+            fade.color = new ParticleSystem.MinMaxGradient(new Gradient
+            {
+                colorKeys = new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                alphaKeys = new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.3f), new GradientAlphaKey(1f, 0.7f), new GradientAlphaKey(0f, 1f) },
+            });
+            fog.GetComponent<ParticleSystemRenderer>().sharedMaterial = AshMaterial();
+            var wall = go.AddComponent<BossFogWall>();
+            SetRefs(wall, ("fog", fog));
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{EnemiesFolder}/BossFogWall.prefab");
+            Object.DestroyImmediate(go);
+            return prefab.GetComponent<BossFogWall>();
+        }
+
         /// Server-run witch that never moves: a capsule collider (hit by swords and fireballs, blocks sight),
         /// WitchAI, a billboard picture. No NetworkTransform: she stays where she was spawned.
         static WitchAI CreateWitchPrefab(WitchConfig config)
@@ -1156,7 +1189,8 @@ namespace Bonedead.EditorTools
             SetRefs(handInput, ("config", handConfig), ("movementInput", input));
             var hud = net.AddComponent<PrototypeHUD>();
             SetRefs(session, ("networkManager", nm), ("bodyPrefab", bodyPrefab), ("spawnPoint", spawn),
-                ("bossPrefab", AssetDatabase.LoadAssetAtPath<BossAI>($"{EnemiesFolder}/Boss.prefab")));
+                ("bossPrefab", AssetDatabase.LoadAssetAtPath<BossAI>($"{EnemiesFolder}/Boss.prefab")),
+                ("fogWallPrefab", AssetDatabase.LoadAssetAtPath<BossFogWall>($"{EnemiesFolder}/BossFogWall.prefab")));
             SetRefs(hud, ("session", session), ("input", input));
             // Arcane Barrier frame: the team's art in Assets/Sprites (read only here, never re-imported).
             SetRefs(net.AddComponent<BarrierVignette>(), ("frame", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprites/MagicSheild.png")));
