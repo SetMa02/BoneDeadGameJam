@@ -93,7 +93,8 @@ namespace Bonedead
             float shake = dead ? config.DeathShake * (1f - Mathf.Clamp01(age / (config.FadeDelay + config.FadeDuration)))
                                : config.HurtShake * (1f - Mathf.Clamp01(hurtAge / config.HurtDuration));
             var sprite = picture.sprite;
-            float size = config.PictureScale * (sprite != null ? sprite.pixelsPerUnit / config.PixelsPerMeter : 1f);
+            float size = config.PictureScale * (phase == 2 && config.Phase2HasArt ? config.Phase2PictureScale : 1f)
+                       * (sprite != null ? sprite.pixelsPerUnit / config.PixelsPerMeter : 1f);
             Vector3 at = transform.position + Vector3.up * (sprite != null ? sprite.pivot.y / sprite.pixelsPerUnit * size * (1f - squash) : 0f);
             var facing = ZombiePose.Billboard(at, viewer, 0f);
             at += facing * new Vector3(Mathf.Sin((float)now * 63f), 0.4f * Mathf.Sin((float)now * 47f), 0f) * shake;

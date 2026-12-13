@@ -61,6 +61,8 @@ namespace Bonedead
         [Tooltip("Pixels of the frames per metre in the world, and an extra scale.")]
         public float PixelsPerMeter = 500f;
         public float PictureScale = 1.8f;
+        [Tooltip("Extra scale of phase-2 frames of its own (drawn on a different canvas than phase 1).")]
+        public float Phase2PictureScale = 0.7f;
         [Tooltip("On a hit: the flinch frame for HurtDuration s, squash springing back and a shake (m).")]
         public float HurtSquash = 0.08f;
         public float HurtDuration = 0.35f;
@@ -93,7 +95,8 @@ namespace Bonedead
         /// Frames for this phase (2 falls back to 1 when its art is missing).
         public Sprite[] Idle(int phase) => phase == 2 && Phase2Idle != null && Phase2Idle.Length > 0 ? Phase2Idle : Phase1Idle;
         public Sprite[] Attack(int phase) => phase == 2 && Phase2Attack != null && Phase2Attack.Length > 0 ? Phase2Attack : Phase1Attack;
-        public Sprite Arm(int phase) => phase == 2 && Phase2Arm != null ? Phase2Arm : Phase1Arm;
+        // Phase-2 art of its own has no separate arm unless given one: the phase-1 arm would not fit it.
+        public Sprite Arm(int phase) => phase == 2 && (Phase2Arm != null || Phase2HasArt) ? Phase2Arm : Phase1Arm;
         public Sprite Hurt(int phase) => phase == 2 && Phase2Hurt != null ? Phase2Hurt : Phase1Hurt;
         public Sprite DeathFrame(int phase) => phase == 2 && Phase2Death != null ? Phase2Death : Phase1Death;
         public bool Phase2HasArt => Phase2Idle != null && Phase2Idle.Length > 0;

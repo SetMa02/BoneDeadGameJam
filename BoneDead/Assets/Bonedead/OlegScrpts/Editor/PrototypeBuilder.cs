@@ -590,6 +590,8 @@ namespace Bonedead.EditorTools
         const string BossArtFolder = "Assets/Bonedead/Art/Boss";
         const float BossPixelsPerUnit = 500f;
         static readonly Vector2 BossPivot = new Vector2(0.5f, 50f / 2500f); // the paws on the 4000x2500 canvas
+        // Phase 2 stands upright on a 1980x2920 canvas, feet 60 px above the bottom (its size: BossConfig.Phase2PictureScale).
+        static readonly Vector2 Boss2Pivot = new Vector2(0.5f, 60f / 2920f);
 
         /// Boss values on first creation; its frames from Art/Boss/Phase1 and Phase2 (names: *Attack*ARM = the
         /// casting arm, *Attack* = casting frames, the rest = idle loop). Lists already filled are kept.
@@ -602,7 +604,7 @@ namespace Bonedead.EditorTools
                 if (!Directory.Exists(folder)) continue;
                 var files = Directory.GetFiles(folder, "*.png").Select(f => f.Replace('\\', '/')).OrderBy(f => f).ToArray();
                 if (files.Length == 0) continue;
-                Sprite Import(string f) => ImportSprite(f, BossPixelsPerUnit, BossPivot);
+                Sprite Import(string f) => phase == 1 ? ImportSprite(f, BossPixelsPerUnit, BossPivot) : ImportSprite(f, BossPixelsPerUnit, Boss2Pivot);
                 string Named(string part) => files.FirstOrDefault(f => Path.GetFileName(f).ToUpperInvariant().Contains(part));
                 var arm = Named("ARM");
                 var hurt = Named("HURT");
